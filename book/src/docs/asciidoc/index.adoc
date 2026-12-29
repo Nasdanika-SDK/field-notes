@@ -62,6 +62,16 @@ Eclipse CDO, a repository for EMF models: shared, stored in a database, with his
 
 include::{fieldnotes-root}/cdo/repository/src/docs/asciidoc/article.adoc[leveloffset=+1]
 
+[#cdo-authentication]
+== Users of a CDO Repository
+
+include::{fieldnotes-root}/cdo/authentication/src/docs/asciidoc/article.adoc[leveloffset=+1]
+
+[#cdo-security]
+== Access Rights in a CDO Repository
+
+include::{fieldnotes-root}/cdo/security/src/docs/asciidoc/article.adoc[leveloffset=+1]
+
 [#recipes]
 = Recipes
 

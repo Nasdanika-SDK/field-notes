@@ -1,0 +1,260 @@
+// The body of the note. index.adoc includes it as an article, and the collection includes it as a
+// chapter. Paths are relative to this file, because Asciidoctor resolves an include against the file
+// that contains it, so they work in both.
+:cau-tests: ../../test/java/org/nasdanika/sdk/fieldnotes/cdo/authentication
+:cau-target: ../../../target
+
+[.lead]
+A CDO server accepts every client until it is told to ask who they are. With Net4j's user manager it
+takes one line to ask for a name and a password. This note shows the line, what it protects, and what it
+leaves open: the model on the wire, the REST API, and what a user may do after coming in.
+
+== The belief
+
+* A server that has users asks for passwords by itself.
+* A user manager protects a repository.
+* Passwords are not sent as text, so the connection is safe.
+* Net4j authenticates connections and CDO has sessions on connections, so the user of one is the user of the
+  other.
+
+== The answer
+
+* **By default nobody is asked, and everybody is believed.** A client can commit in the name of anybody.
+* **`IAuthenticator` is what a repository needs.** Net4j's `UserManager` and `FileUserManager` are ready-made
+  ones, with users in memory and in a file. An application can have its own, with one method for passwords
+  that never change and four for those that do.
+* **A user manager answers one question: who is this?** Whoever has a password may read and change
+  everything. What a user may do is the subject of another note,
+  {fieldnotes-repo}/tree/main/cdo/security[Access Rights in a CDO Repository], which also compares
+  the two.
+* **The password is protected on the way, and the model is not.** TLS protects both, and is a different class
+  for the acceptor and the connector.
+* **Connections and sessions have users of their own.** What the
+  https://wiki.eclipse.org/CDO/Net4j_Authentication[wiki page about Net4j authentication] describes is about
+  connections. CDO does not see that user.
+* **The REST API does not ask the repository's authenticator.** It has to be given one of its own.
+
+The dependencies are the same as in {fieldnotes-repo}/tree/main/cdo/repository[A CDO Repository in Plain
+Java]. Users and TLS need nothing else.
+
+== A server without users
+
+[source,java]
+----
+include::{cau-tests}/UsersTests.java[tag=nobody,indent=0]
+----
+<1> The client says that it is Alice, and this is what the history says from now on.
+
+For an application on a developer's computer this is convenient. The user in the history is then a
+remark, and not evidence.
+
+== A user manager
+
+=== The server
+
+[source,java]
+----
+include::{cau-tests}/Server.java[tag=server,indent=0]
+----
+<1> This activates the repository, which then has a session manager.
+<2> The line. A `UserManager` can be passed here because it is an `IAuthenticator`. The session manager
+activates it.
+<3> The acceptor is last. Until there is one, nobody can come in, so nobody can come in too early.
+
+=== The client
+
+[source,java]
+----
+include::{cau-tests}/Client.java[tag=client,indent=0]
+----
+<1> The name and the password. An application with a user interface implements the provider with a dialog.
+<2> The name that a client gives itself. The test needs it, and an application does not.
+<3> The server asks for the credentials while the session is being opened.
+
+=== What it does
+
+[source,java]
+----
+include::{cau-tests}/UsersTests.java[tag=manager,indent=0]
+----
+<1> Users in memory, for tests and for applications that get their users from somewhere else.
+<2> The history has the name of somebody who knew the password.
+<3> A name that the client gives itself no longer matters.
+<4> A name alone is not enough.
+
+=== Users in a file
+
+[source,java]
+----
+include::{cau-tests}/UsersTests.java[tag=file,indent=0]
+----
+<1> The same class with a file, in the format of Java's properties.
+<2> The file is read when the user manager is activated, and not again. Who edits the file has to restart
+the server.
+<3> Users can be added while the server runs.
+<4> This writes the whole file from memory. The comment and what was edited in the meantime are gone.
+
+The passwords are in the file as they were typed, so the file needs the protection that they need.
+
+=== Users who leave
+
+[source,java]
+----
+include::{cau-tests}/UsersTests.java[tag=removed,indent=0]
+----
+<1> The password is asked for once, when a session is opened. An open session goes on.
+<2> To end it, the server closes it. The client notices.
+
+== Users of one's own
+
+Many applications have users already, in a database or in a directory. There are three interfaces, and a
+repository needs the second one:
+
+[cols="2,5",options="header"]
+|===
+| Interface in `org.eclipse.net4j.util.security` | What it asks for
+| `IUserManager` | Add a user, remove a user, and encrypt something with the password of a user. The last one is for
+  <<cau-connection,connections>>, and works only for somebody who keeps the passwords themselves.
+| `IAuthenticator` | Check a name and a password.
+| `IAuthenticator2` | Also change a password, reset the password of somebody else, and say who is an administrator.
+|===
+
+This one keeps no passwords, only what is computed from them:
+
+[source,java]
+----
+include::{cau-tests}/HashedUsers.java[tag=hashed,indent=0]
+----
+<1> It is not a user manager, because it could not encrypt with a password that it does not have. For CDO this
+does not matter.
+<2> The client receives this exception as it is. In trials outside of the tests, any other
+`SecurityException` closed the session, and the client was told that the signal protocol was
+deactivated, which looks like a problem with the network.
+<3> For users who want to change their passwords.
+
+The client's side of a new password:
+
+[source,java]
+----
+include::{cau-tests}/NewPassword.java[tag=update,indent=0]
+----
+
+[source,java]
+----
+include::{cau-tests}/UsersTests.java[tag=own,indent=0]
+----
+<1> A session can change the password of its user. With a `UserManager`, the server answers that the current
+authenticator does not permit it. A test of this note checks that, too.
+
+== On the wire
+
+To see what can be read between a client and a server, something has to stand there:
+
+[source,java]
+----
+include::{cau-tests}/Wire.java[tag=wire,indent=0]
+----
+
+[source,java]
+----
+include::{cau-tests}/TransportTests.java[tag=wire,indent=0]
+----
+<1> The client connects to the wire, which connects to the server.
+<2> The password was not sent as text. The name was.
+<3> What was committed can be read by everybody on the way.
+
+CDO encrypts the credentials with a key that the client and the server agree on by a Diffie-Hellman exchange.
+This is from reading, as is what follows from it: the exchange does not tell the client whether it is
+talking to the right server. TLS is for that, and for the model.
+
+=== TLS
+
+Net4j has an acceptor and a connector for TLS in the same artifact as those for TCP. In the server and
+the client above, `SSLUtil` takes the place of `TCPUtil`. A certificate for the test comes from Java's own
+tool:
+
+[source,java]
+----
+include::{cau-tests}/TransportTests.java[tag=keytool,indent=0]
+----
+
+[source,java]
+----
+include::{cau-tests}/TransportTests.java[tag=tls,indent=0]
+----
+<1> The server's key. The settings are static, so there is one set of them in a program.
+<2> The certificates that the client trusts, here the one of this server.
+<3> The certificate is for `library.example`, and the client connects to `localhost`. It does not
+compare the two.
+
+A certificate that the client does not trust ends in a timeout, as a trial outside of the tests showed.
+One for another host is accepted, as this test shows. With a trust store that has only the certificate of the
+server, or of an authority that signs nothing else, there is nothing to confuse it with. With a trust
+store full of public authorities, the check of the name would be missed.
+
+[#cau-connection]
+== Users of a connection
+
+Net4j can also ask for a user when a connection is made, before there is a session. This is what the wiki
+page describes, and what `IUserManager` was made for:
+
+[source,java]
+----
+include::{cau-tests}/TransportTests.java[tag=connection,indent=0]
+----
+<1> The server sends a challenge, the client encrypts it with the password, and the user manager does the
+same to compare.
+<2> The negotiator has to be in the acceptor before the acceptor is activated, which a post-processor of
+the container can do.
+<3> The connection belongs to Alice, and the session to nobody. CDO does not take over the user.
+<4> There is no exception that says that the password is wrong. The connector gives up after a
+timeout, which is ten seconds.
+<5> The client's credentials, for the connector with this address.
+
+A connection can be useful to protect when something else than CDO runs on it. For a repository it
+is the wrong place: the history has no user, and a mistyped password looks like a server that is down. The
+default algorithm of the challenge, `PBEWithMD5AndDES`, is also from another time. It can be set, which this
+note did not try.
+
+== REST
+
+[source,java]
+----
+include::{cau-tests}/TransportTests.java[tag=rest,indent=0]
+----
+<1> The same repository, with a user manager, and a request without credentials.
+<2> The REST API returns what is there.
+
+The REST service has its own interface, `CDORestAuthenticator`, and does not know about the one of the
+session manager. The note about access rights has an example that connects them.
+
+== Consequences
+
+* **Set an authenticator before the first acceptor.** The order of two statements is what decides whether
+  the door is ever open.
+* **Do not take a user in the history for granted.** It is as reliable as the server was when the commit was
+  made.
+* **Use `IAuthenticator` for users that exist already.** It is one method, and it does not need the
+  passwords, only somebody who can check them.
+* **Throw `NotAuthenticatedException` in it.** Then the client can tell a wrong password from a broken
+  connection.
+* **Close the sessions of a user who is removed.**
+* **Use TLS when the network is not yours**, and give clients a trust store with nothing in it that they do
+  not need.
+* **Think of every way in.** REST and Net4j ask separately.
+* **A user manager is enough when all users may do everything**, as in a team that shares a repository. When
+  they may not, a different object belongs in the same place, and it does the user manager's work as well.
+
+== Tested with
+
+include::{cau-target}/tested-with.adoc[]
+
+== Sources
+
+* The tests in this note's module, which produced every listing above.
+* https://wiki.eclipse.org/CDO/Net4j_Authentication[CDO/Net4j Authentication] in the Eclipse wiki, for users of a
+  connection. The page is from 2011.
+* https://help.eclipse.org/latest/index.jsp?topic=%2Forg.eclipse.emf.cdo.doc%2Fhtml%2FOverview.html[CDO's
+  help], the parts for clients and operators, for credentials and for the REST API.
+* `ISessionManager` in `org.eclipse.emf.cdo.server`, and `UserManager`, `FileUserManager`, `ChallengeNegotiator`
+  and `DiffieHellman` in `org.eclipse.net4j.util`, in the versions above.

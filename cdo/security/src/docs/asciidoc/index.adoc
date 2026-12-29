@@ -1,0 +1,23 @@
+= Access Rights in a CDO Repository: A Nasdanika Field Note
+Pavel Vlasov
+:description: What a user of an Eclipse CDO server may read and write: the security manager and its realm of users, groups and roles, rights by class, SQL and REST, the repository protector, and a comparison with user managers in which the same attempts are made at four servers.
+:keywords: Eclipse CDO, security, authorization, ISecurityManager, IUserManager, IRepositoryProtector, realm, roles, permissions, REST, EMF, plain Java
+:lang: en
+:sectnums:
+:toc:
+:toclevels: 2
+:title-page:
+:listing-caption: Listing
+:table-caption: Table
+:source-language: java
+:tabsize: 4
+:hide-uri-scheme:
+:fieldnotes-repo: https://github.com/Nasdanika-SDK/field-notes
+:note-path: cdo/security
+// Defaults for previews in an editor; the Maven build sets these
+ifndef::fieldnotes-root[:fieldnotes-root: ../../../../..]
+ifndef::runtime-version[:runtime-version: 2026.10.0]
+
+include::article.adoc[]
+
+include::{fieldnotes-root}/shared/about-note.adoc[]

@@ -299,8 +299,28 @@ show the difference.
 ----
 include::{cre-tests}/MappingTests.java[tag=names,indent=0]
 ----
-<1> By default a table has the simple name of its class, and the two classes would share it. The setting has
-to be made before the repository is created, because it decides the names of the tables.
+<1> By default a table has the simple name of its class, and the two classes would share it.
+
+The qualified name of a class is made of the names of its packages, and not of their namespace URIs. Two
+packages with the same name still collide. Large collections of models have such packages, because a name like
+`navigation` or `core` is a good one more than once. For them there is another property, `forceNamesWithID`:
+
+[source,java]
+----
+include::{cre-tests}/MappingTests.java[tag=ids,indent=0]
+----
+<1> Two packages with the same name and different namespace URIs, each with a class `Menu`.
+<2> The qualified names are equal, `navigation_Menu`, and the second table cannot be created.
+<3> With identifiers, the tables are `navigation_Menu_CLS25` and `navigation_Menu_CLS26`, or have other
+numbers.
+
+The number is the repository's own identifier of the class, so names cannot collide, whatever the models are. The
+property is for columns as well as tables. CDO adds the same identifiers without being asked when a
+name would be too long for the database. The price is that somebody who reads the database with SQL has to look up
+the names, and that the same class has another table in another repository. For a repository that is only used
+through CDO, neither matters.
+
+Both settings have to be made before the repository is created, because they decide the names of the tables.
 
 == REST
 
@@ -466,14 +486,16 @@ The note about Net4j lists what Net4j could do better from the inside. For CDO, 
 == Consequences
 
 * **Look at enumerations before storing anything.** Equal numbers lose data without an error.
-* **Decide on qualified names, history and branches when a repository is created.** They shape its tables.
+* **Decide on names, history and branches when a repository is created.** They shape its tables. For models that
+  are not known yet, `qualifiedNames` together with `forceNamesWithID` is the safe choice.
 * **An object has more than one form of URI.** With the identifier of the repository, the resource set
   needs a view. With the address of the server, it needs nothing, and somebody has to close the session.
 * **Give a repository an identifier when files refer to it.** The identifier is in their references. A
   generated one is different in every new repository, so the references would not survive a new start.
 * **Nobody is asked for a password.** Without an authenticator, a server accepts every client, and a TCP
-  acceptor without an address listens on all interfaces. The tests use the loopback interface. The
-  authentication was read about, not tested.
+  acceptor without an address listens on all interfaces. The tests use the loopback interface. Two other notes are
+  about this: {fieldnotes-repo}/tree/main/cdo/authentication[Users of a CDO Repository] and
+  {fieldnotes-repo}/tree/main/cdo/security[Access Rights in a CDO Repository].
 * **Pin the platform's jars.** CDO's artifacts refer to each other and to the platform by ranges of
   versions. The BOM narrows the ranges for its own artifacts only.
 * **On the module path, keep the platform on the class path.** CDO's jars are automatic modules. Two of the
@@ -494,6 +516,6 @@ include::{cre-target}/tested-with.adoc[]
   way a server, a client and an embedded repository are set up.
 * `DBStoreTables` in `org.eclipse.emf.cdo.server.db` 4.16.0, for what is kept about a commit.
 * `CDOLegacyWrapper` in `org.eclipse.emf.cdo` 4.31.0, for how objects with adapters are synchronized.
-* `ISessionManager` in `org.eclipse.emf.cdo.server` 4.27.0, for authentication.
+* `AbstractMappingStrategy` in `org.eclipse.emf.cdo.server.db` 4.16.0, for how tables and columns are named.
 * https://blog.esc-net.de/2026/12/beyond-crud-rest-api-for-versioned.html[Beyond CRUD: a REST API for
   versioned models], the announcement of the REST API by CDO's project lead.

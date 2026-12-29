@@ -19,6 +19,8 @@ describe, not on Nasdanika, so they are useful to anyone who uses those technolo
 | [Cross-Resource Containment](emf/cross-resource-containment) | EMF | Can a contained object live in a resource of its own, and what happens on saving, loading, moving and iterating? |
 | [Net4j Signals in Plain Java](net4j/signals) | Net4j | Can Net4j be used without CDO and OSGi, what waits for what on a connection, and how does a trace cross it? |
 | [A CDO Repository in Plain Java](cdo/repository) | CDO | Can a CDO server, its clients or a whole repository run in a plain Java program, with any EMF model, REST and telemetry? |
+| [Users of a CDO Repository](cdo/authentication) | CDO | Who is a user of a CDO server, how does it ask for a password, and what can be read on the way? |
+| [Access Rights in a CDO Repository](cdo/security) | CDO | What may a user read and write, what goes around the rights, and when is a user manager enough? |
 | [Publishing a Book](recipes/publishing) (draft) | Recipes | How do a Maven build, GitHub, Zenodo, Leanpub and Lulu fit together to publish one book in every form readers want? |
 
 ## How the notes are kept honest

@@ -4,6 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.nasdanika.sdk.fieldnotes.cdo.repository.RepositoryTests.memory;
 
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -36,10 +40,14 @@ class MappingTests {
 	private static final OpenTelemetry NOOP = OpenTelemetry.noop();
 
 	private static EPackage createPackage(String name) {
+		return createPackage(name, "urn:field-notes:" + name);
+	}
+
+	private static EPackage createPackage(String name, String nsURI) {
 		EPackage ePackage = EcoreFactory.eINSTANCE.createEPackage();
 		ePackage.setName(name);
 		ePackage.setNsPrefix(name);
-		ePackage.setNsURI("urn:field-notes:" + name);
+		ePackage.setNsURI(nsURI);
 		return ePackage;
 	}
 
@@ -119,6 +127,50 @@ class MappingTests {
 		assertThatThrownBy(() -> commitTwoRoles(Map.of())).isInstanceOf(CommitException.class); // <1>
 	}
 	// end::names[]
+
+	// tag::ids[]
+	private static List<String> commitTwoMenus(Map<String, String> names) throws Exception {
+		EPackage web = createPackage("navigation", "urn:field-notes:web:navigation"); // <1>
+		createClass(web, "Menu", "style", p -> EcorePackage.Literals.ESTRING);
+		EPackage ship = createPackage("navigation", "urn:field-notes:ship:navigation");
+		createClass(ship, "Menu", "chart", p -> EcorePackage.Literals.ESTRING);
+		String url = memory();
+		try (Server server = new Server(url, NOOP, names);
+				Client client = new Client(server.port, web, NOOP)) {
+			client.session.getPackageRegistry().putEPackage(ship);
+			CDOTransaction transaction = client.session.openTransaction();
+			CDOResource resource = transaction.createResource("/menus");
+			resource.getContents().add(EcoreUtil.create((EClass) web.getEClassifier("Menu")));
+			resource.getContents().add(EcoreUtil.create((EClass) ship.getEClassifier("Menu")));
+			transaction.commit();
+			return tables(url, "%Menu%");
+		}
+	}
+
+	@Test
+	void packagesWithTheSameNameNeedIdentifiers() throws Exception {
+		assertThatThrownBy(() -> commitTwoMenus(Map.of("qualifiedNames", "true"))) // <2>
+			.isInstanceOf(CommitException.class);
+
+		List<String> tables = commitTwoMenus(Map.of(
+				"qualifiedNames", "true",
+				"forceNamesWithID", "true"));
+		assertThat(tables)
+			.hasSize(2)
+			.allMatch(table -> table.matches("navigation_Menu_[A-Z]+\\d+")); // <3>
+	}
+	// end::ids[]
+
+	private static List<String> tables(String url, String pattern) throws Exception {
+		try (Connection connection = DriverManager.getConnection(url);
+				ResultSet tables = connection.getMetaData().getTables(null, "PUBLIC", pattern, null)) {
+			List<String> names = new ArrayList<>();
+			while (tables.next()) {
+				names.add(tables.getString("TABLE_NAME"));
+			}
+			return names;
+		}
+	}
 
 	// tag::legacy[]
 	@Test

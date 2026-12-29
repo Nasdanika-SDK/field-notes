@@ -13,5 +13,7 @@
 
 	<modules>
 		<module>repository</module>
+		<module>authentication</module>
+		<module>security</module>
 	</modules>
 </project>

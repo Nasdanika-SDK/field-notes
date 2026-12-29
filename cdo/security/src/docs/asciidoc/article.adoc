@@ -1,0 +1,455 @@
+// The body of the note. index.adoc includes it as an article, and the collection includes it as a
+// chapter. Paths are relative to this file, because Asciidoctor resolves an include against the file
+// that contains it, so they work in both.
+:cse-tests: ../../test/java/org/nasdanika/sdk/fieldnotes/cdo/security
+:cse-target: ../../../target
+:cse-pom: ../../../pom.xml
+
+[.lead]
+A CDO server with a user manager knows who somebody is. A server with a security manager also decides what
+they may read and write, object by object. This note tests its users, groups and roles, looks for ways
+around them, tries the protector, which takes both answers from the application, and then makes the same
+attempts at all of them, to compare.
+
+== The belief
+
+* `IUserManager` and `ISecurityManager` are a simple and a complete way of doing the same thing.
+* Rights in a repository are an administration tool in Eclipse, and need Eclipse.
+* What a user may not read is not there for the user.
+* Once a repository has rights, they hold for everybody who reaches it, by whatever way.
+
+== The answer
+
+* **They answer different questions.** A user manager answers who somebody is. A security manager
+  answers this and what they may do. It takes the place of the user manager and does not work together with
+  one. <<cse-comparison>> compares the two.
+* **It runs in a plain Java program**, and one line adds it to a server.
+* **Its users, groups, roles and permissions are a model**, in a resource of the repository that they
+  protect. They are changed in transactions, by code or by a client, while others are working, and they have a history.
+* **Rights can depend on the resource, the package, the class, or the object.** The server has to know the
+  classes that permissions name.
+* **What may not be read is there, without its contents.** A client sees that there is an object and what class
+  it has.
+* **Rights are for models, and SQL is not a model.** Queries in SQL are on by default and pass the security
+  manager. One property turns them off. The REST API respects rights, and needs to be told how to ask
+  for a user.
+* **An application that knows its users and their rights** can answer both questions itself, with a repository
+  protector.
+
+== The dependency
+
+A server needs one artifact more than in {fieldnotes-repo}/tree/main/cdo/repository[A CDO Repository in
+Plain Java]. A client needs none, unless it edits the users, which takes their model,
+`org.eclipse.emf.cdo.security`. As there, the artifacts of the Eclipse platform are excluded, and the two that
+are needed are added separately:
+
+[source,xml]
+----
+include::{cse-pom}[tag=security,indent=0]
+----
+
+== A server with a security manager
+
+The tests of this note use several guards, so the server has a place for them:
+
+[source,java]
+----
+include::{cse-tests}/Server.java[tag=guard,indent=0]
+----
+
+[source,java]
+----
+include::{cse-tests}/Server.java[tag=server,indent=0]
+----
+<1> This starts the repository.
+<2> A user manager or a security manager goes here.
+<3> The acceptor is last, so nobody comes in before there is a guard.
+
+This is the security manager:
+
+[source,java]
+----
+include::{cse-tests}/Server.java[tag=manager,indent=0]
+----
+<1> The factory creates it, connects it to the repository and activates it. The description, here `/security`,
+is the path of the resource with the users.
+
+== The realm
+
+The model of users, groups and roles is called a realm. The security manager creates it the first time.
+
+=== The first user
+
+[source,java]
+----
+include::{cse-tests}/RealmTests.java[tag=administrator,indent=0]
+----
+<1> The realm is an ordinary resource. A client with rights to it can edit it, and this is what an
+administration tool does.
+<2> A new realm has one user.
+<3> The password is the same everywhere, so changing it is the first thing to do, before anybody can
+connect.
+<4> The administrator may change the realm and nothing else.
+
+=== Groups and roles
+
+A role has permissions. Users and groups have roles, and users are in groups:
+
+[source,java]
+----
+include::{cse-tests}/RealmTests.java[tag=people,indent=0]
+----
+<1> Code in the server changes the realm in a transaction of the security manager.
+<2> One of the roles that a new realm has.
+<3> Waits until the change is in effect.
+
+The roles of a new realm. The writer of all objects and the two for the resource tree were read about and not
+tested:
+
+[cols="3,5",options="header"]
+|===
+| Role | What it gives
+| All Objects Reader, All Objects Writer | Everything, including the realm
+| Normal Objects Reader, Normal Objects Writer | Everything except the realm
+| Resource Tree Reader, Resource Tree Writer | Folders and resources, without what is in them
+| Administration | The realm
+|===
+
+=== What they may do
+
+[source,java]
+----
+include::{cse-tests}/RealmTests.java[tag=rights,indent=0]
+----
+<1> Bob's client knows the right and refuses. The server checks a commit as well, as the next test shows.
+<2> Carol has no roles. She can log in, and find out that there is a resource with this path. She cannot
+open it.
+
+=== Changes while users are connected
+
+[source,java]
+----
+include::{cse-tests}/RealmTests.java[tag=live,indent=0]
+----
+<1> The client learns about a new right without reconnecting. Waiting is for the test.
+<2> A right that was taken away while something was being edited. The server refuses the commit.
+<3> A locked user cannot open another session. The open one goes on, with the rights it had. To
+stop somebody at once, take away the groups and roles, or close the session on the server.
+
+=== The last administrator
+
+[source,java]
+----
+include::{cse-tests}/RealmTests.java[tag=keeps,indent=0]
+----
+<1> The model's constraints are checked when a client commits, and not when code in the server uses
+`modify`. The code has to be careful itself.
+
+=== The history of rights
+
+[source,java]
+----
+include::{cse-tests}/RealmTests.java[tag=log,indent=0]
+----
+<1> A change by a client has its user.
+<2> A change by `modify` has the user `CDO_SYSTEM`. When it matters who asked for it, the application has to
+record that.
+<3> The realm as it was. Who had which right on a given day is a question that a view answers, in a
+repository that keeps its history.
+
+=== Passwords
+
+[source,java]
+----
+include::{cse-tests}/RealmTests.java[tag=passwords,indent=0]
+----
+<1> A user who may read the realm sees users and groups, and does not see passwords.
+<2> A user may change the password of their own. The client's class for this is the one from
+{fieldnotes-repo}/tree/main/cdo/authentication[Users of a CDO Repository].
+<3> The attribute is called `encrypted`, and has what was typed. So the database, its backups and the
+people who can open them deserve the care that a list of passwords does.
+
+=== A folder for everybody
+
+The description of the security manager can name handlers that add to the realm. This one gives each new user a
+folder:
+
+[source,java]
+----
+include::{cse-tests}/RealmTests.java[tag=home,indent=0]
+----
+<1> The path of the realm, then the handler with the folder's path.
+<2> The handler works in the background when the server starts. A user who is added before its role is there
+gets no folder, and the log has a warning.
+<3> The new user has the role a moment later.
+
+[#cse-classes]
+== Rights by class
+
+Everybody may see the books of the library. Who has borrowed them is not for everybody:
+
+[source,java]
+----
+include::{cse-tests}/Library.java[tag=metamodel,indent=0]
+----
+
+A permission has an access, which is read or write, and filters. There are filters for resources, packages, classes,
+single objects and expressions, and they can be combined. Here are two ways to say the same:
+
+[source,java]
+----
+include::{cse-tests}/ClassRightsTests.java[tag=permissions,indent=0]
+----
+<1> All filters of a permission have to match.
+<2> The resource, and with `true` also the folders above it, which have to be readable to get there.
+<3> The resource itself is an object as well, of a class in CDO's own package.
+
+=== What the user sees
+
+[source,java]
+----
+include::{cse-tests}/ClassRightsTests.java[tag=hidden,indent=0]
+----
+<1> The next section is about this line.
+<2> The loan is in the list. The visitor sees how many loans there are, and not whose.
+<3> EMF's copier passes over what it cannot read.
+
+What the visitor can export:
+
+[source,xml]
+----
+include::{cse-target}/evidence/visitor.xmi[]
+----
+
+If the number of loans is a secret, a permission for the class `Loan` does not keep it. The loans then belong
+in a resource of their own, with a permission for the resource.
+
+=== The server has to know the classes
+
+A repository does not need the classes of its models. A client sends the metamodel, and the server stores
+objects of it. Permissions are different, because they refer to classes:
+
+[source,java]
+----
+include::{cse-tests}/ClassRightsTests.java[tag=known,indent=0]
+----
+<1> The two permissions are equal while the server knows the metamodel: a book can be read, and a loan
+cannot.
+<2> The same database and a server that was started without the metamodel.
+<3> The filter for books finds nothing that is a book, so the permission gives nothing. Somebody will complain,
+and the mistake will be found.
+<4> The filter for loans finds nothing that is a loan, so nothing is a loan, and the permission gives everything.
+Nobody will complain.
+
+Two things follow. Say what is allowed rather than what is not. And register the metamodels in the server
+before it starts:
+
+[source,java]
+----
+include::{cse-tests}/Library.java[tag=register,indent=0]
+----
+
+This is for a metamodel that is made in code. A generated one registers itself when its package is first used, for
+example with a statement such as `LibraryPackage.eINSTANCE.eClass()`. That is how EMF works, and was not
+tested here with permissions.
+
+=== New objects
+
+[source,java]
+----
+include::{cse-tests}/ClassRightsTests.java[tag=add,indent=0]
+----
+<1> The cataloger may not read or write loans, and has added one. The server checks the objects that were
+changed or removed. For a new object it checks the one that contains it, here the library.
+<2> Removing a loan is refused.
+
+So the right to change a container is also the right to add anything to it that the metamodel allows.
+
+== Other ways in
+
+=== SQL
+
+A database store lets clients send queries in SQL, and this is on unless it is turned off. SQL reads tables, and
+tables have no rights:
+
+[source,java]
+----
+include::{cse-tests}/RealmTests.java[tag=sql,indent=0]
+----
+<1> Carol, who may read nothing, reads who has borrowed what. A query can read every table, including those
+of the realm.
+<2> The property turns queries in SQL off for everybody. Finding all instances of a class is a different kind of
+query. It stays, and respects rights, as the tests in <<cse-classes>> show.
+
+[source,java]
+----
+include::{cse-tests}/Server.java[tag=sql,indent=0]
+----
+
+A repository with a security manager should have this property. CDO writes a line about it to the log, at the level of
+information when the security manager is added to a repository that has already started, as in this note.
+
+=== REST
+
+The REST API uses the rights of the user, if it is told who the user is:
+
+[source,java]
+----
+include::{cse-tests}/DoorsTests.java[tag=rest,indent=0]
+----
+<1> A repository with a security manager and a REST service without an authenticator. Nobody gets anything,
+which is the safe answer.
+<2> With an authenticator that asks the security manager.
+<3> Carol is known, and gets no contents.
+
+The authenticator is a part of the application:
+
+[source,java]
+----
+include::{cse-tests}/RestServer.java[tag=basic,indent=0]
+----
+<1> Any `IAuthenticator` can be asked here, the security manager or a user manager.
+
+[source,java]
+----
+include::{cse-tests}/RestServer.java[tag=provider,indent=0]
+----
+<1> The authenticator for a repository.
+<2> For how long the service remembers a user after the last request, in milliseconds.
+
+With this kind of authentication, HTTP carries the password in every request, readable by anybody on the way,
+so it needs HTTPS. The service has classes for tokens as well, which this note did not try.
+
+=== The database
+
+Rights belong to the server, and not to the data. A program that opens the database file with a repository that
+has no security manager has everything. This was seen in a trial outside of the tests, and is not
+a surprise. It is a reason to think about who can read the file.
+
+[#cse-protector]
+== The rules of the application
+
+Sometimes the users are in another system, and what they may do follows from the data: a loan is for its reader. A
+realm would have to repeat this for every reader. A repository protector asks the application instead. It has
+two parts. One says who somebody is:
+
+[source,java]
+----
+include::{cse-tests}/Protector.java[tag=user,indent=0]
+----
+<1> What the application knows about the user. The second part receives it.
+<2> An example. A real one asks the system that has the passwords.
+
+The other says what this user may do with this object:
+
+[source,java]
+----
+include::{cse-tests}/Protector.java[tag=rule,indent=0]
+----
+<1> The session, the user, the branch and time, a way to load other objects, and the object in the form in which the
+repository keeps it.
+
+[source,java]
+----
+include::{cse-tests}/Protector.java[tag=protector,indent=0]
+----
+<1> Before the repository starts. The method that sets the protector is not in the public interface
+`IRepository`, which is why there is a cast.
+<2> At first nobody may do anything, and each authorizer can add to it. With `Subtractive`, everybody may do
+everything, and each can take away.
+
+[source,java]
+----
+include::{cse-tests}/DoorsTests.java[tag=protected,indent=0]
+----
+<1> The same class of objects and the same rule. The answer depends on the object.
+<2> Dan may change the library.
+<3> Dan may not add a loan to it. Unlike the security manager, the protector checks new objects.
+
+[#cse-comparison]
+== The two, side by side
+
+The same attempts at four servers: one without a guard, one with a user manager, one with a security manager and one
+with a protector. Alice has all the rights, Bob may read, and Carol has a password and no rights. The answers
+come from a test, which fails when one of them changes:
+
+.What works
+include::{cse-target}/evidence/comparison.adoc[]
+
+A user manager changes the first two rows. A security manager also changes the next three. This is the
+difference between knowing who somebody is and deciding what they may do. The row about SQL is the same
+everywhere, which is why the property matters. The last row is a price: CDO refuses rights in an embedded
+repository, with a message that says so.
+
+.What they are
+[cols="3,4,5",options="header"]
+|===
+| | User manager | Security manager
+| Question | Who is this? | Who is this, and what may they do with this object?
+| Interface | `IUserManager` in Net4j. CDO accepts it if it is also an `IAuthenticator`, as `UserManager` and
+  `FileUserManager` are. | `ISecurityManager` in CDO. It is an `IAuthenticator2`.
+| Set with | `getSessionManager().setAuthenticator(...)` | `SecurityManagerFactory`, which also sets the authenticator
+| Users are | In memory or in a file of properties | In a model in the repository, with groups and roles
+| They are changed | By code | By code and by clients, with a history
+| Rights | None. Everybody who comes in may do everything. | To read or write, by resource, package, class or
+  object
+| Users change their passwords | No, unless the application has an authenticator of its own | Yes
+| Stored passwords | As typed | As typed
+| A wrong password | The client receives `NotAuthenticatedException` | The client is told that the signal protocol
+  was deactivated, in trials outside of the tests
+| At the first start | No users, so nobody can come in | One user with a password that everybody knows
+| REST without an authenticator | Everything is open | Everything is closed
+| In an embedded repository | Yes | No, CDO refuses it with a message
+|===
+
+=== Which one
+
+* **No users**, for an application that works alone, with an embedded repository or on the loopback interface.
+* **A user manager, or an authenticator of one's own**, when everybody who may come in may do everything, and the
+  point is a history with names in it that can be relied on. If the application has users, this is one method.
+* **A security manager**, when rights differ, can be said with roles, resources and classes, and somebody
+  looks after them.
+* **A protector**, when users and rights are already somewhere else, or follow from the data. CDO's help
+  presents it as a part of the core, and the security manager as an optional module. It does not say that one should
+  be preferred.
+
+A user manager and a security manager do not add up. A session manager has one authenticator, and the second one
+that is set replaces the first.
+
+== Read and not tested
+
+* **Annotations for rights.** The handler `annotation` reads role names from annotations of a metamodel's classes, so
+  that rights can be a part of the metamodel.
+* **One realm for several repositories.** A security manager can have secondary repositories.
+* **Ready-made parts of a protector**, among them authenticators for a file with hashed passwords and for LDAP.
+* **Rights for operations** of a client, with what CDO calls operation authorizers.
+* **Configuration in `cdo-server.xml`**, with the elements `securityManager`, `authenticator` and
+  `protector`, for a server that is an Eclipse product.
+
+== Consequences
+
+* **Change the first password before opening the door.** `modify` can do this between the start of the security
+  manager and the acceptor.
+* **Turn off queries in SQL.** This is one property, and rights mean little without it.
+* **Say what is allowed, and register the metamodels.** A permission that says what is not allowed gives
+  everything when the server does not know the class.
+* **Use resources for secrets.** An object that may not be read can still be counted, and its class is known.
+* **Remember what a right to write includes**: adding new objects of any class that fits.
+* **Test rights as a user.** Each of the surprises above looked right in the realm.
+* **For another way in, ask who answers for it.** REST and SQL were two. A backup is a third.
+* **Decide about a guard before deciding to embed.** An embedded repository can ask for passwords and cannot have
+  rights.
+
+== Tested with
+
+include::{cse-target}/tested-with.adoc[]
+
+== Sources
+
+* The tests in this note's module, which produced every listing, the file and the first table of the comparison.
+* https://help.eclipse.org/latest/index.jsp?topic=%2Forg.eclipse.emf.cdo.doc%2Fhtml%2FOverview.html[CDO's
+  help], the parts for operators and for programmers of servers, for the protector and the REST API.
+* https://wiki.eclipse.org/CDO/Security_Manager[CDO/Security Manager] in the Eclipse wiki, for the terms and for the
+  handlers. The page is from 2013.
+* `SecurityManager` in `org.eclipse.emf.cdo.server.security`, for the roles of a new realm and for what is checked in
+  a commit, and `IRepositoryProtector` in `org.eclipse.emf.cdo.server`, in the versions above.

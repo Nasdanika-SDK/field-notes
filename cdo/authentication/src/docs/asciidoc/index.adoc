@@ -1,0 +1,23 @@
+= Users of a CDO Repository: A Nasdanika Field Note
+Pavel Vlasov
+:description: Who a user of an Eclipse CDO server is: a server without users, Net4j user managers in memory and in a file, an authenticator with hashed passwords, what can be read on the wire, TLS, users of connections, and REST.
+:keywords: Eclipse CDO, Net4j, authentication, IUserManager, IAuthenticator, UserManager, FileUserManager, password, TLS, REST, EMF, plain Java
+:lang: en
+:sectnums:
+:toc:
+:toclevels: 2
+:title-page:
+:listing-caption: Listing
+:table-caption: Table
+:source-language: java
+:tabsize: 4
+:hide-uri-scheme:
+:fieldnotes-repo: https://github.com/Nasdanika-SDK/field-notes
+:note-path: cdo/authentication
+// Defaults for previews in an editor; the Maven build sets these
+ifndef::fieldnotes-root[:fieldnotes-root: ../../../../..]
+ifndef::runtime-version[:runtime-version: 2026.10.0]
+
+include::article.adoc[]
+
+include::{fieldnotes-root}/shared/about-note.adoc[]
