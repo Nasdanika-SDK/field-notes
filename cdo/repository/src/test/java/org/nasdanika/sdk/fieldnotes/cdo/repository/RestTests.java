@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Timeout;
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonToken;
 
 import io.opentelemetry.api.OpenTelemetry;
 
@@ -61,9 +62,10 @@ class RestTests {
 				  ]
 				}
 				""".formatted(id, id);
-			assertThat(post(repository + "/commits", rename).statusCode()).isEqualTo(200); // <2>
-			client.session.refresh();
-			assertThat(Library.<String>get(library, "name")).isEqualTo("Central Library"); // <3>
+			HttpResponse<String> renamed = post(repository + "/commits", rename); // <2>
+			assertThat(renamed.statusCode()).isEqualTo(200);
+			assertThat(view.waitForUpdate(timestamp(renamed.body()), 10_000)).isTrue(); // <3>
+			assertThat(Library.<String>get(library, "name")).isEqualTo("Central Library");
 
 			assertThat(post(repository + "/commits", rename).statusCode()).isEqualTo(409); // <4>
 
@@ -83,6 +85,18 @@ class RestTests {
 
 	private String get(String uri) throws Exception {
 		return http.send(HttpRequest.newBuilder(URI.create(uri)).build(), BodyHandlers.ofString()).body();
+	}
+
+	/** The time of a commit, from the answer to the request that made it. */
+	private static long timestamp(String json) throws Exception {
+		try (JsonParser parser = new JsonFactory().createParser(json)) {
+			while (parser.nextToken() != null) {
+				if (parser.currentToken() == JsonToken.VALUE_NUMBER_INT && "timestamp".equals(parser.currentName())) {
+					return parser.getLongValue();
+				}
+			}
+		}
+		throw new IllegalArgumentException("No timestamp in " + json);
 	}
 
 	private static void write(String name, String json) throws Exception {

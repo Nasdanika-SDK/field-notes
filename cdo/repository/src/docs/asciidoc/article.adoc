@@ -332,9 +332,11 @@ It is a second door to the same repository:
 include::{cre-tests}/RestTests.java[tag=rest,indent=0]
 ----
 <1> Objects have the same identifiers, in the form they have in URIs.
-<2> One request can have many operations, and they are committed together.
-<3> The client on the other protocol sees the change. `refresh()` is for the test, which does not want to
-wait for the notification.
+<2> One request can have many operations, and they are committed together. The answer has the time of the
+commit.
+<3> The client on the other protocol sees the change as soon as it has been notified, which may be after the
+answer to the request, so the test waits for it. `CDOSession.refresh()` does not help here: from reading
+CDO, it does nothing in a session that is notified of changes, which is the default.
 <4> The version in the request is no longer the current one, so nothing is overwritten.
 <5> History is available as well.
 
