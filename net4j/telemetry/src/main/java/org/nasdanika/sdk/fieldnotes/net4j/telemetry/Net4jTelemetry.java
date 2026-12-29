@@ -78,8 +78,10 @@ import io.opentelemetry.context.propagation.TextMapGetter;
  * <h2>Compatibility</h2>
  *
  * The receiving side recognizes the trace context by its first four bytes and accepts signals
- * without it, so a side with telemetry serves peers without. The reverse does not hold: a peer
- * without telemetry would read the trace context as the body. Install it on servers first.
+ * without it. A side that does not know the trace context would read it as the body, so the side that
+ * accepts a connection sends it only to a peer that has sent one. That serves clients without
+ * telemetry. The side that connects begins the conversation and has to be told: with a server that has
+ * no telemetry, install it without propagation.
  */
 public final class Net4jTelemetry implements IElementProcessor {
 
@@ -112,6 +114,7 @@ public final class Net4jTelemetry implements IElementProcessor {
 			0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1.0, 2.5, 5.0, 7.5, 10.0);
 
 	private final OpenTelemetry openTelemetry;
+	private final boolean propagation;
 	private final Tracer tracer;
 	private final DoubleHistogram clientDuration;
 	private final DoubleHistogram serverDuration;
@@ -122,8 +125,13 @@ public final class Net4jTelemetry implements IElementProcessor {
 	 */
 	private final ThreadLocal<Deque<Call>> calls = ThreadLocal.withInitial(ArrayDeque::new);
 
-	public Net4jTelemetry(OpenTelemetry openTelemetry) {
+	/**
+	 * @param propagation Whether to send the trace context to servers. False for servers without
+	 * telemetry, which cannot read it
+	 */
+	public Net4jTelemetry(OpenTelemetry openTelemetry, boolean propagation) {
 		this.openTelemetry = openTelemetry;
+		this.propagation = propagation;
 		this.tracer = openTelemetry.getTracer(SCOPE);
 		Meter meter = openTelemetry.getMeter(SCOPE);
 		this.clientDuration = duration(meter, "rpc.client.call.duration", "Measures the duration of an outgoing Remote Procedure Call (RPC).");
@@ -143,7 +151,16 @@ public final class Net4jTelemetry implements IElementProcessor {
 	 * on. Call it after the container is initialized and before the first acceptor or connector.
 	 */
 	public static Net4jTelemetry install(IManagedContainer container, OpenTelemetry openTelemetry) {
-		Net4jTelemetry telemetry = new Net4jTelemetry(openTelemetry);
+		return install(container, openTelemetry, true);
+	}
+
+	/**
+	 * @param propagation Whether to send the trace context to servers. False for servers without
+	 * telemetry, which cannot read it
+	 */
+	public static Net4jTelemetry install(
+			IManagedContainer container, OpenTelemetry openTelemetry, boolean propagation) {
+		Net4jTelemetry telemetry = new Net4jTelemetry(openTelemetry, propagation);
 		container.addPostProcessor(telemetry);
 		return telemetry;
 	}
@@ -326,6 +343,7 @@ public final class Net4jTelemetry implements IElementProcessor {
 	private final class ContextWrapper implements IStreamWrapper {
 
 		private final SignalProtocol<?> protocol;
+		private volatile boolean received;
 
 		ContextWrapper(SignalProtocol<?> protocol) {
 			this.protocol = protocol;
@@ -334,7 +352,7 @@ public final class Net4jTelemetry implements IElementProcessor {
 		@Override
 		public OutputStream wrapOutputStream(OutputStream out) throws IOException {
 			Call call = calls.get().peek();
-			if (call != null && call.sent != null) { // <1>
+			if (call != null && call.sent != null && understood()) { // <1>
 				Map<String, String> headers = new HashMap<>();
 				openTelemetry.getPropagators().getTextMapPropagator()
 					.inject(Context.current(), headers, Map::put);
@@ -350,10 +368,15 @@ public final class Net4jTelemetry implements IElementProcessor {
 			return out;
 		}
 
+		/** A client begins the conversation, so it cannot know. A server has heard from its client. */
+		private boolean understood() {
+			return received || protocol.isClient() && propagation; // <2>
+		}
+
 		@Override
 		public InputStream wrapInputStream(InputStream in) throws IOException {
 			Call call = calls.get().peek();
-			if (call != null && call.sent != null) { // <2>
+			if (call != null && call.sent != null) { // <3>
 				return in;
 			}
 			PushbackInputStream body = new PushbackInputStream(in, MAGIC.length);
@@ -361,16 +384,17 @@ public final class Net4jTelemetry implements IElementProcessor {
 			Kind kind = Kind.CALL;
 			Map<String, String> headers = new HashMap<>();
 			if (Arrays.equals(start, MAGIC)) {
+				received = true;
 				DataInputStream data = new DataInputStream(body);
 				kind = Kind.values()[data.readByte()];
 				for (int count = data.readByte(); count > 0; --count) {
 					headers.put(data.readUTF(), data.readUTF());
 				}
 			} else {
-				body.unread(start); // <3>
+				body.unread(start); // <4>
 			}
 			Context context = openTelemetry.getPropagators().getTextMapPropagator()
-				.extract(Context.root(), headers, GETTER); // <4>
+				.extract(Context.root(), headers, GETTER); // <5>
 			Span span = Span.getInvalid();
 			if (kind != Kind.HOUSEKEEPING) {
 				span = tracer.spanBuilder(protocol.getType())

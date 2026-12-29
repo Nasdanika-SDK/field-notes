@@ -141,14 +141,22 @@ class TelemetryTests {
 	@Test
 	void aClientWithoutTelemetry() throws Exception {
 		Net4jTelemetry.install(server, telemetry.service("server"));
-		assertThat(open().square(12)).isEqualTo(144); // <1>
+		ClientProtocol protocol = open();
+		assertThat(protocol.square(12)).isEqualTo(144); // <1>
+		assertThat(protocol.squared.poll(10, TimeUnit.SECONDS)).isEqualTo(12); // <2>
 		assertThat(telemetry.await(finished -> finished.size() == 2)).hasSize(2);
 	}
 
 	@Test
 	void aServerWithoutTelemetry() {
 		Net4jTelemetry.install(client, telemetry.service("client"));
-		assertThatThrownBy(() -> open().square(12)).isInstanceOf(RemoteException.class); // <2>
+		assertThatThrownBy(() -> open().square(12)).isInstanceOf(RemoteException.class); // <3>
+	}
+
+	@Test
+	void aServerWithoutTelemetryAndAClientThatKnows() throws Exception {
+		Net4jTelemetry.install(client, telemetry.service("client"), false); // <4>
+		assertThat(open().square(12)).isEqualTo(144);
 	}
 	// end::compatibility[]
 

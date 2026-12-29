@@ -256,9 +256,11 @@ include::{njs-telemetry}/Net4jTelemetry.java[tag=wrapper,indent=0]
 ----
 <1> The side that sends the signal writes the context, as a list of names and values. With the default
 propagator it is the W3C `traceparent`.
-<2> A confirmation carries nothing, because its receiver has the span already.
-<3> A signal that does not start with the context comes from a peer without telemetry. The bytes go back.
-<4> The parent is what came over the wire and nothing else. A pool's thread may still have another
+<2> Only a side that understands the context gets one. The server knows, because its client has sent one
+or has not. The client begins, so it has to be told.
+<3> A confirmation carries nothing, because its receiver has the span already.
+<4> A signal that does not start with the context comes from a peer without telemetry. The bytes go back.
+<5> The parent is what came over the wire and nothing else. A pool's thread may still have another
 context.
 
 === One side without telemetry
@@ -268,8 +270,9 @@ context.
 include::{njs-tests}/TelemetryTests.java[tag=compatibility,indent=0]
 ----
 <1> A server with telemetry serves clients without it.
-<2> A client with telemetry cannot call a server without it, because the server reads the context as the
-body. Install it on servers first.
+<2> What it sends to such a client has no context either, or the client would read it as the body.
+<3> A client that sends the context cannot call a server without telemetry, for the same reason.
+<4> So it is told not to send it. It still has its own spans.
 
 === What Net4j could do better from the inside
 

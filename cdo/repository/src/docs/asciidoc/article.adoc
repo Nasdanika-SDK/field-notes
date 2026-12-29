@@ -62,8 +62,9 @@ include::{cre-parent}[tag=cdo,indent=0]
 | `org.eclipse.emf.cdo.server.rest.jetty` | The REST API on Jetty
 |===
 
-CDO also uses a few classes of the Eclipse platform. No OSGi framework is started, and two of the
-platform's jars are enough. This note's module excludes the rest and adds the two:
+CDO also uses a few classes of the Eclipse platform. No OSGi framework is started, and three of the
+platform's jars are enough. One of them, `org.eclipse.osgi`, is on the class path already, because EMF
+depends on it. This note's module excludes what CDO brings and adds the other two:
 
 [source,xml]
 ----
