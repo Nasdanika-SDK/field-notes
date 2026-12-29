@@ -16,7 +16,7 @@ Pavel Vlasov
 :note-path: recipes/publishing
 // Defaults for previews in an editor; the Maven build sets these
 ifndef::fieldnotes-root[:fieldnotes-root: ../../../../..]
-ifndef::runtime-version[:runtime-version: 2026.10.0]
+ifndef::runtime-version[:runtime-version: 2026.11.0]
 
 include::article.adoc[]
 

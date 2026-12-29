@@ -9,6 +9,9 @@ Recipes, in `recipes/`, are notes about how parts fit together, such as publishi
 service documents itself; a recipe documents the connections. It says which steps the build checks
 and which are done by hand.
 
+Read the notes as one book at <https://nasdanika-sdk.github.io/field-notes/>. The book's colophon
+links to its PDF.
+
 The notes are part of the Nasdanika Body of Knowledge. Their code depends on the technologies they
 describe, not on Nasdanika, so they are useful to anyone who uses those technologies.
 
@@ -56,11 +59,17 @@ net4j/telemetry/                     OpenTelemetry for Net4j, a library that two
 book/                                all the notes in one book, a part per technology
 shared/about-note.adoc               the last section of every note printed on its own
 shared/field-notes.css               the series name at the top left of the HTML
+.github/workflows/field-notes.yml    builds everything and publishes the book to GitHub Pages
 ```
 
 `mvn verify` runs the tests and renders each note and the collection as PDF and HTML into
 `target/book`. The tests run first because a note includes what they write to `target`.
 Asciidoctor warnings fail the build.
+
+The build also puts the book into `book/target/site`, as `index.html` and
+`nasdanika-field-notes-<version>.pdf`. On a push to `main`, the workflow publishes that directory to
+GitHub Pages, without the editor's notes (`-Dzephyr.editor-notes=false`). The workflow takes the
+runtime from Maven Central, so the notes' version has to be a published release.
 
 The look and the NBOK appendix, which ends the collection, come from the runtime release the notes
 are built with: the build unpacks `org.nasdanika.sdk.runtime.doc:zephyr` and

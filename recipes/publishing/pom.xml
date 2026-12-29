@@ -4,7 +4,7 @@
 	<parent>
 		<groupId>org.nasdanika.sdk.fieldnotes</groupId>
 		<artifactId>recipes</artifactId>
-		<version>2026.10.0</version>
+		<version>2026.11.0</version>
 	</parent>
 	<groupId>org.nasdanika.sdk.fieldnotes.recipes</groupId>
 	<artifactId>publishing</artifactId>

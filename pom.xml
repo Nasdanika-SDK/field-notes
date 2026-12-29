@@ -5,7 +5,7 @@
 	<groupId>org.nasdanika.sdk.fieldnotes</groupId>
 	<artifactId>parent</artifactId>
 	<!-- The release of the Nasdanika SDK Runtime whose BOM the notes are tested against -->
-	<version>2026.10.0</version>
+	<version>2026.11.0</version>
 	<packaging>pom</packaging>
 	<name>Nasdanika Field Notes</name>
 	<description>Short articles about the technologies under Nasdanika, each one verified by a test.</description>

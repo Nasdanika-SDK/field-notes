@@ -21,8 +21,10 @@ Pavel Vlasov
 :fieldnotes-repo: https://github.com/Nasdanika-SDK/field-notes
 // Defaults for previews in an editor; the Maven build sets these
 ifndef::fieldnotes-root[:fieldnotes-root: ../../../..]
-ifndef::runtime-version[:runtime-version: 2026.10.0]
+ifndef::runtime-version[:runtime-version: 2026.11.0]
 ifndef::nbok-dir[:nbok-dir: ../../../target/nasdanika/nbok]
+ifndef::site-url[:site-url: https://nasdanika-sdk.github.io/field-notes/]
+ifndef::pdf-name[:pdf-name: nasdanika-field-notes-{runtime-version}.pdf]
 
 include::front/colophon.adoc[]
 

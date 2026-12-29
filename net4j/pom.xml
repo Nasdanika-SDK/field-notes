@@ -4,7 +4,7 @@
 	<parent>
 		<groupId>org.nasdanika.sdk.fieldnotes</groupId>
 		<artifactId>parent</artifactId>
-		<version>2026.10.0</version>
+		<version>2026.11.0</version>
 	</parent>
 	<artifactId>net4j</artifactId>
 	<packaging>pom</packaging>

@@ -1,0 +1,110 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+	<parent>
+		<groupId>org.nasdanika.sdk.fieldnotes</groupId>
+		<artifactId>parent</artifactId>
+		<version>2026.11.0</version>
+	</parent>
+	<artifactId>book</artifactId>
+	<packaging>pom</packaging>
+	<name>Nasdanika Field Notes Book</name>
+	<description>All the notes in one book, a part per technology.</description>
+	<!-- Where .github/workflows/field-notes.yml publishes the site; the book's colophon links to it -->
+	<url>https://nasdanika-sdk.github.io/field-notes/</url>
+
+	<properties>
+		<zephyr.doctype>book</zephyr.doctype>
+		<zephyr.book.name>nasdanika-field-notes-${project.version}</zephyr.book.name>
+		<site.dir>${project.build.directory}/site</site.dir>
+	</properties>
+
+	<!--
+		The book includes each note's text and what its tests wrote to its target directory, so the
+		notes build first. A dependency on each note's POM orders the reactor without adding anything
+		to a class path.
+	-->
+	<dependencies>
+		<dependency>
+			<groupId>org.nasdanika.sdk.fieldnotes.emf</groupId>
+			<artifactId>cross-resource-containment</artifactId>
+			<version>${project.version}</version>
+			<type>pom</type>
+			<scope>provided</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.nasdanika.sdk.fieldnotes.net4j</groupId>
+			<artifactId>signals</artifactId>
+			<version>${project.version}</version>
+			<type>pom</type>
+			<scope>provided</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.nasdanika.sdk.fieldnotes.cdo</groupId>
+			<artifactId>repository</artifactId>
+			<version>${project.version}</version>
+			<type>pom</type>
+			<scope>provided</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.nasdanika.sdk.fieldnotes.cdo</groupId>
+			<artifactId>authentication</artifactId>
+			<version>${project.version}</version>
+			<type>pom</type>
+			<scope>provided</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.nasdanika.sdk.fieldnotes.cdo</groupId>
+			<artifactId>security</artifactId>
+			<version>${project.version}</version>
+			<type>pom</type>
+			<scope>provided</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.nasdanika.sdk.fieldnotes.recipes</groupId>
+			<artifactId>publishing</artifactId>
+			<version>${project.version}</version>
+			<type>pom</type>
+			<scope>provided</scope>
+		</dependency>
+	</dependencies>
+
+	<build>
+		<plugins>
+			<plugin>
+				<!-- The zephyr profile of the parent renders the book; these are the links in the colophon -->
+				<groupId>org.asciidoctor</groupId>
+				<artifactId>asciidoctor-maven-plugin</artifactId>
+				<configuration>
+					<attributes>
+						<site-url>${project.url}</site-url>
+						<pdf-name>${zephyr.book.name}.pdf</pdf-name>
+					</attributes>
+				</configuration>
+			</plugin>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-antrun-plugin</artifactId>
+				<executions>
+					<execution>
+						<!-- What GitHub Pages serves: the HTML as index.html, the PDF under its own name. In the verify phase, after the package phase has rendered both -->
+						<id>site</id>
+						<phase>verify</phase>
+						<goals>
+							<goal>run</goal>
+						</goals>
+						<configuration>
+							<skip>${asciidoctor.skip}</skip>
+							<target>
+								<!-- Without the PDF of an earlier version -->
+								<delete dir="${site.dir}"/>
+								<copy file="${project.build.directory}/book/${zephyr.book.name}.html" tofile="${site.dir}/index.html"/>
+								<copy file="${project.build.directory}/book/${zephyr.book.name}.pdf" todir="${site.dir}"/>
+							</target>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+		</plugins>
+	</build>
+</project>
