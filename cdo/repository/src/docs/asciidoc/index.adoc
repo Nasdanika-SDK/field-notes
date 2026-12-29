@@ -1,0 +1,23 @@
+= A CDO Repository in Plain Java: A Nasdanika Field Note
+Pavel Vlasov
+:description: Eclipse CDO from Maven Central, without OSGi: a server on H2, clients, history and branches, a repository inside the application, references between files and repositories, REST, and OpenTelemetry traces across all of it.
+:keywords: Eclipse CDO, EMF, model repository, Net4j, H2, plain Java, Maven Central, embedded repository, branches, history, REST, OpenTelemetry, trace context propagation
+:lang: en
+:sectnums:
+:toc:
+:toclevels: 2
+:title-page:
+:listing-caption: Listing
+:table-caption: Table
+:source-language: java
+:tabsize: 4
+:hide-uri-scheme:
+:fieldnotes-repo: https://github.com/Nasdanika-SDK/field-notes
+:note-path: cdo/repository
+// Defaults for previews in an editor; the Maven build sets these
+ifndef::fieldnotes-root[:fieldnotes-root: ../../../../..]
+ifndef::runtime-version[:runtime-version: 2026.10.0]
+
+include::article.adoc[]
+
+include::{fieldnotes-root}/shared/about-note.adoc[]

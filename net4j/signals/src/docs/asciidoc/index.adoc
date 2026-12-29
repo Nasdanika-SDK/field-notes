@@ -1,0 +1,23 @@
+= Net4j Signals in Plain Java: A Nasdanika Field Note
+Pavel Vlasov
+:description: Net4j, the messaging framework under Eclipse CDO, used on its own and without OSGi: calls and notifications over one connection, their order, the absence of back pressure, a remote Flow, and OpenTelemetry traces across both sides.
+:keywords: Net4j, Eclipse CDO, messaging, multiplexing, signals, protocol, OrderedExecution, back pressure, java.util.concurrent.Flow, OpenTelemetry, trace context propagation, plain Java
+:lang: en
+:sectnums:
+:toc:
+:toclevels: 2
+:title-page:
+:listing-caption: Listing
+:table-caption: Table
+:source-language: java
+:tabsize: 4
+:hide-uri-scheme:
+:fieldnotes-repo: https://github.com/Nasdanika-SDK/field-notes
+:note-path: net4j/signals
+// Defaults for previews in an editor; the Maven build sets these
+ifndef::fieldnotes-root[:fieldnotes-root: ../../../../..]
+ifndef::runtime-version[:runtime-version: 2026.10.0]
+
+include::article.adoc[]
+
+include::{fieldnotes-root}/shared/about-note.adoc[]

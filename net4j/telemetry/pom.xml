@@ -1,0 +1,28 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+	<parent>
+		<groupId>org.nasdanika.sdk.fieldnotes</groupId>
+		<artifactId>net4j</artifactId>
+		<version>2026.10.0</version>
+	</parent>
+	<groupId>org.nasdanika.sdk.fieldnotes.net4j</groupId>
+	<artifactId>telemetry</artifactId>
+	<name>OpenTelemetry for Net4j</name>
+	<description>Spans, durations and trace context propagation for Net4j signals. Shared by the notes about Net4j and CDO. Depends on Net4j and the OpenTelemetry API only.</description>
+
+	<dependencies>
+		<dependency>
+			<groupId>org.eclipse.cdo</groupId>
+			<artifactId>org.eclipse.net4j</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.eclipse.cdo</groupId>
+			<artifactId>org.eclipse.net4j.util</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>io.opentelemetry</groupId>
+			<artifactId>opentelemetry-api</artifactId>
+		</dependency>
+	</dependencies>
+</project>

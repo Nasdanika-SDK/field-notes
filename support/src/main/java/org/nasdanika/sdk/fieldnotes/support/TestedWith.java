@@ -26,7 +26,9 @@ import java.util.regex.Pattern;
  * in <code>pom.properties</code> is not used: EMF's jars on Maven Central, for one, say
  * <code>2.43.0-SNAPSHOT</code> there although they are the 2.43.0 release. The build column is the
  * manifest's <code>Bundle-Version</code> or <code>Implementation-Version</code>, which identifies the
- * build exactly.
+ * build exactly. A jar without <code>pom.properties</code>, as Gradle builds them, is identified by
+ * its place in the local Maven repository, which is in the system property
+ * <code>fieldnotes.repository</code>.
  * <p>
  * It writes an AsciiDoc table of the artifacts and the Java runtime to
  * <code>tested-with.adoc</code> in the directory named by the system property
@@ -52,6 +54,17 @@ public final class TestedWith {
 	 * @return The file written
 	 */
 	public static Path write(Class<?>... classes) throws IOException {
+		return write("The artifacts' versions are those managed by the BOM of the Nasdanika SDK Runtime {runtime}.", classes);
+	}
+
+	/**
+	 * Writes the versions of the jars that provide the classes.
+	 * @param source A sentence that says where the versions come from, for a note about technologies
+	 * that the runtime does not use. <code>{runtime}</code> in it stands for the runtime's version
+	 * @param classes One class from each artifact the note is about
+	 * @return The file written
+	 */
+	public static Path write(String source, Class<?>... classes) throws IOException {
 		Map<String, Artifact> artifacts = new LinkedHashMap<>();
 		for (Class<?> type : classes) {
 			Artifact artifact = artifact(type);
@@ -70,7 +83,7 @@ public final class TestedWith {
 		String runtimeVersion = System.getProperty("nasdanika.runtime.version");
 		if (runtimeVersion != null) {
 			lines.add("");
-			lines.add("The artifacts' versions are those managed by the BOM of the Nasdanika SDK Runtime " + runtimeVersion + ".");
+			lines.add(source.replace("{runtime}", runtimeVersion));
 		}
 
 		Path target = Path.of(System.getProperty("fieldnotes.target", "target"));
@@ -98,6 +111,21 @@ public final class TestedWith {
 			List<JarEntry> entries = jar.stream()
 				.filter(entry -> POM_PROPERTIES.matcher(entry.getName()).matches())
 				.toList();
+			Attributes manifest = jar.getManifest() == null ? new Attributes() : jar.getManifest().getMainAttributes();
+			String build = manifest.getValue("Bundle-Version");
+			if (build == null) {
+				build = manifest.getValue("Implementation-Version");
+			}
+			String repository = System.getProperty("fieldnotes.repository");
+			if (entries.isEmpty() && repository != null) {
+				// <group>/<artifact>/<version>/<artifact>-<version>.jar
+				Path path = Path.of(repository).toRealPath().relativize(location.toRealPath());
+				int names = path.getNameCount();
+				if (names > 3 && !path.startsWith("..")) {
+					String groupId = path.subpath(0, names - 3).toString().replace('\\', '.').replace('/', '.');
+					return new Artifact(groupId, path.getName(names - 3).toString(), path.getName(names - 2).toString(), build);
+				}
+			}
 			if (entries.size() != 1) {
 				throw new IllegalArgumentException(location + " has " + entries.size() + " pom.properties entries, expected one");
 			}
@@ -112,11 +140,6 @@ public final class TestedWith {
 				throw new IllegalArgumentException(location + " is not named " + prefix + "<version>.jar, so the resolved version is unknown");
 			}
 			String version = fileName.substring(prefix.length(), fileName.length() - ".jar".length());
-			Attributes manifest = jar.getManifest() == null ? new Attributes() : jar.getManifest().getMainAttributes();
-			String build = manifest.getValue("Bundle-Version");
-			if (build == null) {
-				build = manifest.getValue("Implementation-Version");
-			}
 			return new Artifact(properties.getProperty("groupId"), artifactId, version, build);
 		}
 	}

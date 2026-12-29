@@ -17,6 +17,8 @@ describe, not on Nasdanika, so they are useful to anyone who uses those technolo
 | Note | Technology | What it answers |
 |---|---|---|
 | [Cross-Resource Containment](emf/cross-resource-containment) | EMF | Can a contained object live in a resource of its own, and what happens on saving, loading, moving and iterating? |
+| [Net4j Signals in Plain Java](net4j/signals) | Net4j | Can Net4j be used without CDO and OSGi, what waits for what on a connection, and how does a trace cross it? |
+| [A CDO Repository in Plain Java](cdo/repository) | CDO | Can a CDO server, its clients or a whole repository run in a plain Java program, with any EMF model, REST and telemetry? |
 | [Publishing a Book](recipes/publishing) (draft) | Recipes | How do a Maven build, GitHub, Zenodo, Leanpub and Lulu fit together to publish one book in every form readers want? |
 
 ## How the notes are kept honest
@@ -41,13 +43,14 @@ describe, not on Nasdanika, so they are useful to anyone who uses those technolo
 
 ```
 pom.xml                              the parent: the runtime's BOM, the enforcer rule, the look
-support/                             what the notes' tests share: TestedWith
+support/                             what the notes' tests share: TestedWith, RecordedTelemetry
 <technology>/pom.xml                 one aggregator per technology, such as emf/
 <technology>/<note>/
   pom.xml                            the note's name, description and third-party dependencies
   src/test/java/                     the evidence: the tests, the source of every listing
   src/docs/asciidoc/article.adoc     the note's text
   src/docs/asciidoc/index.adoc       the note printed on its own, as an article
+net4j/telemetry/                     OpenTelemetry for Net4j, a library that two notes share
 book/                                all the notes in one book, a part per technology
 shared/about-note.adoc               the last section of every note printed on its own
 shared/field-notes.css               the series name at the top left of the HTML
@@ -67,10 +70,12 @@ Maven Central, run `mvn install` in the runtime's `doc/zephyr` and `doc/nbok` fi
 1. Create `<technology>/<note>/`, with a `pom.xml` whose parent is the technology's aggregator and
    whose group is `org.nasdanika.sdk.fieldnotes.<technology>`, and add it to the aggregator's
    modules. Declare the third-party dependencies without versions: the runtime's BOM manages them.
-   A technology the runtime does not use is the exception, and its note declares the version.
+   A technology the runtime does not use is the exception, and its note declares the version. When
+   several notes share it, as with CDO and Net4j, the version is in the parent POM.
 2. Write the tests in `src/test/java`. Mark listings with `tag::name[]` and `end::name[]`, write the
    files a reader should see to `target/evidence`, and call `TestedWith.write(...)` with one class
-   from each artifact the note is about, in an `@AfterAll` method.
+   from each artifact the note is about, in an `@AfterAll` method. A note about telemetry records
+   it with `RecordedTelemetry`, which also writes traces as text.
 3. Write `article.adoc`: the belief, the answer, the evidence, the consequences, the versions tested
    (include `target/tested-with.adoc`), and the sources. Say which statements come from reading
    rather than from a test. Use paths relative to `article.adoc`, and prefix the attributes it

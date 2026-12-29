@@ -2,7 +2,7 @@
 Pavel Vlasov
 :doctype: book
 :description: Short articles about the technologies under Nasdanika, such as EMF, OpenTelemetry and the JVM, each one verified by a test that runs with every release of the Nasdanika SDK Runtime.
-:keywords: EMF, Eclipse Modeling Framework, OpenTelemetry, JVM, Java, learning tests, Nasdanika
+:keywords: EMF, Eclipse Modeling Framework, Eclipse CDO, Net4j, OpenTelemetry, JVM, Java, learning tests, Nasdanika
 :lang: en
 :sectnums:
 :sectnumlevels: 2
@@ -38,6 +38,29 @@ The Eclipse Modeling Framework: metamodels, model objects, and the resources the
 == Cross-Resource Containment
 
 include::{fieldnotes-root}/emf/cross-resource-containment/src/docs/asciidoc/article.adoc[leveloffset=+1]
+
+[#net4j]
+= Net4j
+
+[partintro]
+The messaging framework under Eclipse CDO, which can be used on its own: calls, notifications and
+streams in both directions over one connection.
+
+[#net4j-signals]
+== Net4j Signals in Plain Java
+
+include::{fieldnotes-root}/net4j/signals/src/docs/asciidoc/article.adoc[leveloffset=+1]
+
+[#cdo]
+= CDO
+
+[partintro]
+Eclipse CDO, a repository for EMF models: shared, stored in a database, with history and branches.
+
+[#cdo-repository]
+== A CDO Repository in Plain Java
+
+include::{fieldnotes-root}/cdo/repository/src/docs/asciidoc/article.adoc[leveloffset=+1]
 
 [#recipes]
 = Recipes

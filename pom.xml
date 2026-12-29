@@ -44,6 +44,9 @@
 				mvn verify -Dnasdanika.runtime.version=<version installed from the runtime>
 		-->
 		<nasdanika.runtime.version>${project.version}</nasdanika.runtime.version>
+		<cdo.version>4.37.0</cdo.version>
+		<equinox.common.version>3.21.100</equinox.common.version>
+		<equinox.registry.version>3.12.700</equinox.registry.version>
 
 		<!--
 			The look and the NBOK appendix come from the runtime release, unpacked by the zephyr profile
@@ -72,6 +75,19 @@
 				<type>pom</type>
 				<scope>import</scope>
 			</dependency>
+			<!--
+				The runtime does not use CDO, so its BOM has no version for it. It is here and not in the
+				notes because the notes about Net4j and CDO share it: Net4j is released with CDO.
+			-->
+			<!-- tag::cdo[] -->
+			<dependency>
+				<groupId>org.eclipse.cdo</groupId>
+				<artifactId>org.eclipse.cdo.bom</artifactId>
+				<version>${cdo.version}</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+			<!-- end::cdo[] -->
 			<dependency>
 				<groupId>org.nasdanika.sdk.fieldnotes</groupId>
 				<artifactId>support</artifactId>
@@ -152,6 +168,8 @@
 						<!-- Where a note's tests write their evidence and the versions they ran against -->
 						<fieldnotes.target>${project.build.directory}</fieldnotes.target>
 						<nasdanika.runtime.version>${nasdanika.runtime.version}</nasdanika.runtime.version>
+						<!-- For the jars that do not say their Maven coordinates themselves -->
+						<fieldnotes.repository>${settings.localRepository}</fieldnotes.repository>
 					</systemPropertyVariables>
 				</configuration>
 			</plugin>
@@ -371,6 +389,8 @@
 	<modules>
 		<module>support</module>
 		<module>emf</module>
+		<module>net4j</module>
+		<module>cdo</module>
 		<module>recipes</module>
 		<module>book</module>
 	</modules>

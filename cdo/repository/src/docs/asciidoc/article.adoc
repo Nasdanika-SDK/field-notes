@@ -1,0 +1,499 @@
+// The body of the note. index.adoc includes it as an article, and the collection includes it as a
+// chapter. Paths are relative to this file, because Asciidoctor resolves an include against the file
+// that contains it, so they work in both.
+:cre-tests: ../../test/java/org/nasdanika/sdk/fieldnotes/cdo/repository
+:cre-target: ../../../target
+:cre-pom: ../../../pom.xml
+:cre-parent: ../../../../../pom.xml
+
+[.lead]
+Eclipse CDO is a repository for EMF models: a resource set that is stored in a database, shared by
+clients, and remembers its history. Since CDO 4.36 all of it is on Maven Central, the server included,
+and it runs in a plain Java program, as a server or inside the application. With one small class it
+also takes part in OpenTelemetry traces.
+
+== The belief
+
+CDO is older than most of the tools around it, and what is believed about it is often about an older
+CDO:
+
+* CDO is an Eclipse technology. The client can perhaps be used outside of Eclipse, but the server needs
+  OSGi, and neither is on Maven Central.
+* Only models generated for CDO can be stored in CDO.
+* CDO means a server that somebody has to run. A single-user application saves files.
+* A model is either in files or in the repository, so CDO is a decision about all models at once.
+
+== The answer
+
+* **Server and client are ordinary jars.** The server, the client, the database adapters and the REST API
+  are on Maven Central, with a BOM. A server is about twenty lines of Java.
+* **Any EMF model can be stored**: dynamic ones, ones generated for CDO, and ones generated without any
+  thought of it. Two properties of a metamodel deserve a look first, the numbers of enumeration
+  literals and classes with the same name in different packages.
+* **A repository can live inside the application.** The whole resource set is in one database file. One
+  `commit()` saves what has changed, wherever it has changed, or nothing.
+* **Files and repositories mix.** A model in a file can refer to objects in a repository, and an object in
+  a repository can refer to one in a file. EMF resolves both.
+* **History and branches belong to the model.** Any earlier state can be opened as a read-only view, and a
+  branch can be merged, object by object and feature by feature.
+* **There is a REST API** over the same repository, new in CDO 4.37.
+* **One trace can span all of it**: a client's action, the server's commit, and what the other clients do
+  when they are told about it, over Net4j and over HTTP.
+
+== The dependencies
+
+The BOM gives the versions of CDO's own artifacts. `cdo.version` is the version of CDO that is named at
+the end of the note:
+
+[source,xml]
+----
+include::{cre-parent}[tag=cdo,indent=0]
+----
+
+[cols="3,4",options="header"]
+|===
+| Artifact, in `org.eclipse.cdo` | For
+| `org.eclipse.emf.cdo.net4j` | A client
+| `org.eclipse.net4j.tcp` | The transport, on both sides
+| `org.eclipse.emf.cdo.server.net4j` | A server that clients connect to
+| `org.eclipse.emf.cdo.server.db` | Storing a repository in a relational database
+| `org.eclipse.net4j.db.h2` | The adapter for H2. H2 itself is `com.h2database:h2`
+| `org.eclipse.emf.cdo.server.embedded` | A repository inside the application
+| `org.eclipse.emf.cdo.server.rest.jetty` | The REST API on Jetty
+|===
+
+CDO also uses a few classes of the Eclipse platform. No OSGi framework is started, and two of the
+platform's jars are enough. This note's module excludes the rest and adds the two:
+
+[source,xml]
+----
+include::{cre-pom}[tag=platform,indent=0]
+----
+
+== A server and its clients
+
+The metamodel is built in code, so that nothing is generated. A library contains books, and a reading
+list refers to books:
+
+[source,java]
+----
+include::{cre-tests}/Library.java[tag=metamodel,indent=0]
+----
+
+=== A server
+
+[source,java]
+----
+include::{cre-tests}/Server.java[tag=server,indent=0]
+----
+<1> A container creates and owns the parts of the server.
+<2> Tables are named after classes, qualified with their packages. <<cre-existing>> shows why.
+<3> Telemetry, which <<cre-telemetry>> explains. It is optional, and everything else works without it.
+<4> A table for each class, with history and with branches.
+<5> The repository's identifier, which is a part of the URIs of its objects. By default it is generated.
+<6> What the mapping can do, the repository has to be told to do.
+<7> Also telemetry.
+<8> The container activates the repository, which creates the tables the first time.
+<9> A free port, on the loopback interface only.
+<10> Deactivating the container stops everything in it.
+
+=== In memory and on disk
+
+The URL of the database makes the difference. The other tests use a database in memory:
+
+[source,java]
+----
+include::{cre-tests}/RepositoryTests.java[tag=memory,indent=0]
+----
+<1> By default H2 drops a database in memory when its last connection closes, and CDO closes its
+connections between creating the tables and using them. Without this setting, the repository does not
+start, because a table is not found.
+
+This one uses a file:
+
+[source,java]
+----
+include::{cre-tests}/RepositoryTests.java[tag=disk,indent=0]
+----
+<1> H2 adds the extension `.mv.db`.
+<2> A new server on the same file, and a new client.
+
+=== A client
+
+[source,java]
+----
+include::{cre-tests}/Client.java[tag=client,indent=0]
+----
+<1> A connection. Several sessions can share it.
+<2> A session is a client's conversation with one repository. Its transactions and views share what they
+load.
+<3> The metamodel. The server does not have to know it, and gets it with the first commit that uses it.
+
+=== Writing and reading
+
+[source,java]
+----
+include::{cre-tests}/RepositoryTests.java[tag=first,indent=0]
+----
+<1> A transaction is a view that can be changed. It works with one resource set.
+<2> New, changed and removed objects are collected while the model is used, and are committed together.
+<3> Another client, with a package of its own.
+<4> Objects are loaded when they are reached.
+<5> The repository can find all instances of a class, without a walk over the resources.
+
+=== Updates and conflicts
+
+[source,java]
+----
+include::{cre-tests}/RepositoryTests.java[tag=update,indent=0]
+----
+<1> The server tells the other sessions about a commit. Nobody polls. Waiting is for the test, which has
+nothing else to do.
+<2> The object is the same one. It has a new state.
+<3> Two transactions changed the same feature of the same object. The second one is refused, whether its
+client has already heard about the first or not.
+
+== History and branches
+
+[source,java]
+----
+include::{cre-tests}/HistoryTests.java[tag=history,indent=0]
+----
+<1> A view at a point in time is the whole model as it was then.
+<2> The log of a branch.
+
+A branch is made at a point in time, and costs nothing until something is changed in it:
+
+[source,java]
+----
+include::{cre-tests}/HistoryTests.java[tag=branch,indent=0]
+----
+<1> A branch from the current state of the main one.
+<2> The main branch does not have the proposal's book.
+<3> The merger compares the changes on the two sides since the branch was made, by object and feature.
+<4> The name that was changed in the main branch and the book that was added in the other are both there. In
+a file, they might be on neighboring lines.
+
+== A repository inside the application
+
+An application that saves its models in files has to know which resources were modified, save each of
+them, and hope that nothing happens between the first and the last. An embedded repository does this
+work. The server, the client and the database are in the same JVM, and talk over Net4j's JVM transport,
+without a port:
+
+[source,java]
+----
+include::{cre-tests}/Embedded.java[tag=embedded,indent=0]
+----
+<1> One file for everything. The option turns off H2's own log file, which would have one entry, about CDO
+looking for a table that does not exist the first time.
+<2> The same telemetry as before.
+<3> A repository inside the application shares its cache with its sessions, so both have to use the same
+instance of a package. With generated packages this is always so. With a dynamic one that was
+registered only in the session, the second commit failed.
+<4> History and branches are available to a single user, too.
+
+[source,java]
+----
+include::{cre-tests}/EmbeddedTests.java[tag=workspace,indent=0]
+----
+<1> The transaction works with the application's resource set.
+<2> Two resources, one commit.
+<3> Changes in both resources. The transaction knows what they are, and the application does not have to.
+<4> Going back to the last commit needs no reloading.
+<5> The models are in one file.
+<6> The reference from one resource to the other works after a restart.
+
+Models in a database cannot be compared or reviewed as text. When this is needed, a copy of a resource
+can be saved as XMI, or in any other format there is a resource factory for:
+
+[source,java]
+----
+include::{cre-tests}/EmbeddedTests.java[tag=export,indent=0]
+----
+
+== Files and repositories together
+
+Objects in a repository have URIs, so a cross-reference between a file and a repository is an ordinary
+EMF cross-reference:
+
+[source,java]
+----
+include::{cre-tests}/ReferencesTests.java[tag=local,indent=0]
+----
+<1> A view adds the repository to a resource set. The resource set has files as well.
+<2> The book is in the repository, and the reading list is in a file.
+<3> To resolve the reference, a resource set needs a view of the same repository.
+<4> Reading the list loads the book from the repository.
+
+The file:
+
+[source,xml]
+----
+include::{cre-target}/evidence/reading-list.xmi[]
+----
+
+The URI has the repository's identifier, the path of the resource and the identifier of the object. It
+does not have the address of the server, so a repository can move. When it is better to have the
+address, there is another form of a URI, for which nothing has to be prepared:
+
+[source,java]
+----
+include::{cre-tests}/ReferencesTests.java[tag=uri,indent=0]
+----
+<1> The transport, the address, the repository and the resource.
+<2> The resource set opened a connection and a session, which should be closed.
+
+A reference in the other direction is stored as a URI:
+
+[source,java]
+----
+include::{cre-tests}/ReferencesTests.java[tag=external,indent=0]
+----
+<1> The book is not in the repository. The commit stores its URI.
+<2> Another resource set resolves the URI with what it has, here with a different version of the
+resource.
+
+This makes a repository something to add rather than something to move to: shared models go to a server,
+while what is personal, generated or under version control stays in files and refers to them.
+
+[#cre-existing]
+== Existing models
+
+=== Classes
+
+Classes that were generated for CDO, or are dynamic as in this note, keep their state in the repository's
+form. Other classes work as well, through adapters. The best-known EMF classes that were not generated for
+CDO are those of Ecore itself, so a metamodel can be stored as a model:
+
+[source,java]
+----
+include::{cre-tests}/MappingTests.java[tag=legacy,indent=0]
+----
+<1> A metamodel is made of instances of `EPackageImpl`, `EClassImpl` and so on.
+<2> CDO calls this legacy mode. The adapter synchronizes the object with the repository.
+<3> What was read is equal to what was written.
+
+The difference, which is from reading and not from a test, is that a native object can be dropped from
+memory when it is not used and loaded again, while one with an adapter holds its whole state. Large
+models are a reason to generate for CDO. The price is that the generated classes then depend on CDO.
+
+=== Enumerations
+
+XMI writes the name of an enumeration literal, and CDO stores its number:
+
+[source,java]
+----
+include::{cre-tests}/MappingTests.java[tag=enumeration,indent=0]
+----
+<1> Both literals have the number 0. What was saved as `RIGHT` is read as `LEFT`, without an error.
+
+Equal numbers are easier to get than it seems. In Xcore, `enum Side { LEFT RIGHT }` gives both literals
+the number 0, and `enum Side { LEFT = 0 RIGHT = 1 }` is what a repository needs. This was seen in
+generated models, and is not a test of this note. A model that has only ever been saved as XMI does not
+show the difference.
+
+=== Names
+
+[source,java]
+----
+include::{cre-tests}/MappingTests.java[tag=names,indent=0]
+----
+<1> By default a table has the simple name of its class, and the two classes would share it. The setting has
+to be made before the repository is created, because it decides the names of the tables.
+
+== REST
+
+CDO 4.37 has a REST API, with an OpenAPI document that the server returns at `/api/cdo/v1/openapi.json`.
+It is a second door to the same repository:
+
+[source,java]
+----
+include::{cre-tests}/RestTests.java[tag=rest,indent=0]
+----
+<1> Objects have the same identifiers, in the form they have in URIs.
+<2> One request can have many operations, and they are committed together.
+<3> The client on the other protocol sees the change. `refresh()` is for the test, which does not want to
+wait for the notification.
+<4> The version in the request is no longer the current one, so nothing is overwritten.
+<5> History is available as well.
+
+An object as JSON, with what it contains:
+
+[source,json]
+----
+include::{cre-target}/evidence/object.json[]
+----
+
+The server:
+
+[source,java]
+----
+include::{cre-tests}/RestServer.java[tag=rest,indent=0]
+----
+<1> The names under which repositories are published. The service is independent of the web server.
+<2> CDO's handler for Jetty, wrapped to record requests, which the next section explains. Without the
+wrapper, the ready-made `CDORestJettyServer` does all of this in one line.
+<3> The loopback interface again.
+
+[#cre-telemetry]
+== Telemetry
+
+CDO has no telemetry of its own. The note
+{fieldnotes-repo}/tree/main/net4j/signals[Net4j Signals in Plain Java] adds it to Net4j from the outside, and CDO's protocol is a Net4j protocol like any other. Installing it in the container, as the
+server and the clients above do, is all it takes.
+
+=== A commit
+
+A user renames the library in an editor, while another user is looking at it in a viewer. This is the
+trace. The first column is the span, the second its kind, and the third the program that recorded it:
+
+[listing]
+----
+include::{cre-target}/evidence/commit.txt[]
+----
+
+The trace does not end with the answer to the editor. It goes on to the viewer, which was told about the
+change, and to what the viewer did about it. The viewer's code is this:
+
+[source,java]
+----
+include::{cre-tests}/TelemetryTests.java[tag=reaction,indent=0]
+----
+<1> A listener of a view, which starts a span and does not know where the change came from.
+
+The test:
+
+[source,java]
+----
+include::{cre-tests}/TelemetryTests.java[tag=commit,indent=0]
+----
+<1> The current span is all that the application provides.
+<2> The three programs have an OpenTelemetry SDK each. Only the connections link their spans.
+<3> The span of the commit has the commit's timestamp.
+
+=== From the history to the trace
+
+The timestamp is CDO's identifier of a commit. With it on the span, the question "why is this value
+here?" has an answer as long as traces are kept: from the object to its commit, and from the commit to
+the trace, with the program that made it and everything that happened around it. A handler on the server
+adds it:
+
+[source,java]
+----
+include::{cre-tests}/CommitTelemetry.java[tag=commit,indent=0]
+----
+<1> The handler is called on the thread that commits, so the current span is the one of the call. It can
+come from Net4j or from HTTP.
+<2> The identifier of the commit.
+
+The other direction would be as useful: the trace's identifier in the history. A transaction has commit
+properties, which the server receives with the commit. The database store does not keep them, though,
+and the log of commits does not return them. Only the user and the comment are kept. This is from
+reading CDO, not from a test.
+
+=== A request over HTTP
+
+The same change, made by a script through the REST API:
+
+[listing]
+----
+include::{cre-target}/evidence/http.txt[]
+----
+
+The trace goes from HTTP to Net4j without a break, because the REST API commits on the thread of the
+request, and the notification is sent from there. The script passes the trace context as HTTP headers:
+
+[source,java]
+----
+include::{cre-tests}/TelemetryTests.java[tag=http,indent=0]
+----
+<1> `traceparent` is a W3C standard, so the client can be in any language. An instrumented HTTP client
+adds it without being asked, and also records a span of its own.
+<2> The viewer is a native client.
+
+On the server, a wrapper of Jetty's handler takes the context from the headers and starts a span:
+
+[source,java]
+----
+include::{cre-tests}/RestServer.java[tag=tracing,indent=0]
+----
+<1> The parent is the span that the request came from.
+<2> The commit happens inside `handle`, so its spans become children of this one.
+
+This wrapper is an example with little in it. OpenTelemetry has instrumentation for Jetty and for servlets,
+as a library and as a Java agent, which records more. This note did not try them with CDO.
+
+=== Inside the application
+
+An embedded repository is traced by the same class. There is no network, and the calls are the same:
+
+[listing]
+----
+include::{cre-target}/evidence/embedded.txt[]
+----
+
+=== Metrics
+
+[source,java]
+----
+include::{cre-tests}/TelemetryTests.java[tag=metrics,indent=0]
+----
+<1> The client has no telemetry. The server measures its calls anyway.
+
+The histogram has a point for each kind of call: opening a session, loading, querying, committing. It
+answers how often and how long, while a trace answers why this one.
+
+=== Sending it somewhere
+
+The tests keep telemetry in memory, to compare it. An application passes an SDK that exports it. With
+`opentelemetry-sdk-extension-autoconfigure` and `opentelemetry-exporter-otlp` on the class path,
+`AutoConfiguredOpenTelemetrySdk.initialize().getOpenTelemetrySdk()` makes one from environment variables
+such as `OTEL_SERVICE_NAME` and `OTEL_EXPORTER_OTLP_ENDPOINT`, and any backend that accepts OTLP shows
+the trees above as pictures. This is not a part of the tests.
+
+=== What CDO could do from the inside
+
+The note about Net4j lists what Net4j could do better from the inside. For CDO, the list is shorter:
+
+* **Keep commit properties.** Then a commit could carry the identifier of its trace, or anything else that an
+  application wants to know about it later.
+* **Let the REST server take a handler.** `CDORestJettyServer` creates its handlers itself, so recording
+  requests means assembling the server from its parts, as this note does.
+* **Declare what is needed from the platform.** The two jars above were found by running into their
+  absence.
+
+== Consequences
+
+* **Look at enumerations before storing anything.** Equal numbers lose data without an error.
+* **Decide on qualified names, history and branches when a repository is created.** They shape its tables.
+* **An object has more than one form of URI.** With the identifier of the repository, the resource set
+  needs a view. With the address of the server, it needs nothing, and somebody has to close the session.
+* **Give a repository an identifier when files refer to it.** The identifier is in their references. A
+  generated one is different in every new repository, so the references would not survive a new start.
+* **Nobody is asked for a password.** Without an authenticator, a server accepts every client, and a TCP
+  acceptor without an address listens on all interfaces. The tests use the loopback interface. The
+  authentication was read about, not tested.
+* **Pin the platform's jars.** CDO's artifacts refer to each other and to the platform by ranges of
+  versions. The BOM narrows the ranges for its own artifacts only.
+* **On the module path, keep the platform on the class path.** CDO's jars are automatic modules. Two of the
+  platform's jars have the package `org.eclipse.core.runtime`, which the module path does not allow. In a
+  trial outside of the tests, a program worked with CDO on the module path and these two on the class path,
+  together with `org.eclipse.osgi`, from which one of them needed a class.
+* **The REST API is young.** The version tested here is the first, and its announcement speaks of changes
+  in the next.
+
+== Tested with
+
+include::{cre-target}/tested-with.adoc[]
+
+== Sources
+
+* The tests in this note's module, which produced every listing, file and trace above.
+* The examples for plain Java by CDO's maintainers, `org.eclipse.cdo:cdo-examples-distribution`, for the
+  way a server, a client and an embedded repository are set up.
+* `DBStoreTables` in `org.eclipse.emf.cdo.server.db` 4.16.0, for what is kept about a commit.
+* `CDOLegacyWrapper` in `org.eclipse.emf.cdo` 4.31.0, for how objects with adapters are synchronized.
+* `ISessionManager` in `org.eclipse.emf.cdo.server` 4.27.0, for authentication.
+* https://blog.esc-net.de/2026/12/beyond-crud-rest-api-for-versioned.html[Beyond CRUD: a REST API for
+  versioned models], the announcement of the REST API by CDO's project lead.

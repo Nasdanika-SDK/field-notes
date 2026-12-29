@@ -28,9 +28,10 @@ build checks and which are done by hand, and when they were last done.
 
 === How they are kept honest
 
-* **The versions are Nasdanika's.** The notes take every third-party version from the BOM of the
-  Nasdanika SDK Runtime. Each runtime release is built against the notes, so the notes test the
-  assumptions the runtime makes about its dependencies, at the versions it ships.
+* **The versions are Nasdanika's.** The notes take third-party versions from the BOM of the Nasdanika SDK
+  Runtime. Each runtime release is built against the notes, so the notes test the assumptions the
+  runtime makes about its dependencies, at the versions it ships. A technology that the runtime does
+  not use, such as CDO, comes with versions of its own, and its note names them.
 * **The versions are measured.** A note's tests record the versions of the jars they actually
   loaded, and the note includes that record. A note cannot claim versions it did not run against.
 * **What is read rather than tested is marked.** When a note relies on reading a library's source

@@ -30,6 +30,20 @@
 			<scope>provided</scope>
 		</dependency>
 		<dependency>
+			<groupId>org.nasdanika.sdk.fieldnotes.net4j</groupId>
+			<artifactId>signals</artifactId>
+			<version>${project.version}</version>
+			<type>pom</type>
+			<scope>provided</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.nasdanika.sdk.fieldnotes.cdo</groupId>
+			<artifactId>repository</artifactId>
+			<version>${project.version}</version>
+			<type>pom</type>
+			<scope>provided</scope>
+		</dependency>
+		<dependency>
 			<groupId>org.nasdanika.sdk.fieldnotes.recipes</groupId>
 			<artifactId>publishing</artifactId>
 			<version>${project.version}</version>

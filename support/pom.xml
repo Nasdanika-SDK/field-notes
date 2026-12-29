@@ -8,5 +8,15 @@
 	</parent>
 	<artifactId>support</artifactId>
 	<name>Nasdanika Field Notes Support</name>
-	<description>What the notes' tests share: recording the versions they ran against.</description>
+	<description>What the notes' tests share: recording the versions they ran against, and recording and printing traces.</description>
+
+	<dependencies>
+		<!-- For RecordedTelemetry. A note that uses it has this dependency itself -->
+		<dependency>
+			<groupId>io.opentelemetry</groupId>
+			<artifactId>opentelemetry-sdk-testing</artifactId>
+			<scope>compile</scope>
+			<optional>true</optional>
+		</dependency>
+	</dependencies>
 </project>

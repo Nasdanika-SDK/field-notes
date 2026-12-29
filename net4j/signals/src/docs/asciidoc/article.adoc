@@ -1,0 +1,338 @@
+// The body of the note. index.adoc includes it as an article, and the collection includes it as a
+// chapter. Paths are relative to this file, because Asciidoctor resolves an include against the file
+// that contains it, so they work in both.
+:njs-tests: ../../test/java/org/nasdanika/sdk/fieldnotes/net4j/signals
+:njs-telemetry: ../../../../telemetry/src/main/java/org/nasdanika/sdk/fieldnotes/net4j/telemetry
+:njs-target: ../../../target
+:njs-pom: ../../../pom.xml
+
+[.lead]
+Net4j is the messaging framework under Eclipse CDO. It carries calls and notifications in both
+directions over one connection, in plain Java and without OSGi. Signals on a connection do not wait
+for each other, which means that they also overtake each other, and that nothing slows a sender down.
+
+== The belief
+
+Net4j is rarely used on its own, and these beliefs about it are common:
+
+* It is a part of the Eclipse platform, so an application that uses it has to be an OSGi application.
+* Signals sent one after another over one connection are handled one after another.
+* The connection is TCP, which has flow control, so a receiver that falls behind slows the sender
+  down.
+
+== The answer
+
+None of the three is true.
+
+* **Plain Java.** Two Net4j artifacts, a transport and one Eclipse jar are enough. They are on Maven
+  Central since CDO 4.36.
+* **A connection is multiplexed.** Two programs share one connection. A protocol opens a channel on
+  it, and there can be many channels. A slow call blocks neither the other channels nor the other
+  calls of its own channel.
+* **Both sides send.** After the client has opened a channel, the server calls and notifies the
+  client over it. The client needs no port of its own.
+* **Signals overtake each other**, unless the receiver asks for them to be ordered.
+* **There is no back pressure.** A sender writes as fast as it can, and what the receiver has not
+  read waits in memory. A protocol that needs demand has to send it, which takes a page of code.
+* **The transport is a name.** The same protocol runs over TCP, over WebSocket, or inside one JVM.
+* **Telemetry can be added from outside.** Net4j has none, but its events and stream wrappers are
+  enough to put both sides of a call into one OpenTelemetry trace.
+
+== The evidence
+
+The tests use a small protocol. The client asks the server for the square of a number, and the server
+also notifies the client that a number has been squared.
+
+=== A protocol
+
+A call is a pair of classes, one on each side:
+
+[source,java]
+----
+include::{njs-tests}/Counting.java[tag=call,indent=0]
+----
+<1> The side that calls writes the request and reads the confirmation.
+<2> The side that is called reads and writes the same, in the same order. Nothing but the two classes
+says what is on the wire.
+<3> While it handles the call, the server sends a notification to its client.
+
+A notification has no response. This one goes from the server to the client:
+
+[source,java]
+----
+include::{njs-tests}/Counting.java[tag=notification,indent=0]
+----
+<1> `Request` where the call had `RequestWithConfirmation`, and `Indication` where it had
+`IndicationWithResponse`.
+
+A protocol creates the object that handles an incoming signal from the signal's number:
+
+[source,java]
+----
+include::{njs-tests}/Counting.java[tag=protocols,indent=0]
+----
+<1> A new object for each signal, so a signal can keep state in its fields.
+<2> The server creates its half of the protocol through a factory, for each channel a client opens.
+<3> `send()` waits for the confirmation. `sendAsync()` returns a `Future`.
+
+=== A connection
+
+The same test runs over TCP and inside the JVM:
+
+[source,java]
+----
+include::{njs-tests}/SignalsTests.java[tag=connect,indent=0]
+----
+<1> A container creates and owns the acceptors, connectors and threads. There is usually one in a
+program. The test has two, to be two programs.
+<2> The server knows its protocols by their factories.
+<3> For TCP, port 0 asks for a free port. `getBoundPort()` returns it, and `getPort()` returns 0.
+<4> Opening a protocol on a connector opens a channel.
+<5> The notification arrives on the same channel, in the other direction.
+
+=== A failure
+
+[source,java]
+----
+include::{njs-tests}/SignalsTests.java[tag=failure,indent=0]
+----
+<1> The caller gets the message, the names of the exception's classes and the stack trace, as text, but not
+the exception.
+<2> The channel is still usable.
+<3> An exception is transferred by Java serialization, so it is read only from a peer that is trusted
+explicitly.
+
+=== What blocks what
+
+[source,java]
+----
+include::{njs-tests}/SignalsTests.java[tag=multiplexing,indent=0]
+----
+<1> The server does not finish the slow call until the fast ones are done. If the slow one blocked the
+others, the test would time out.
+<2> Two protocols on one connector are two channels on one connection.
+<3> A call on the same channel passes the slow one.
+<4> So does a call on the other channel.
+
+=== The order of signals
+
+Each incoming signal is handled on a thread from a pool, so the order of handling is not the order
+of sending:
+
+[source,java]
+----
+include::{njs-tests}/SignalsTests.java[tag=order,indent=0]
+----
+<1> The first notification waits until the second one is handled, which would never happen if they were
+handled in order.
+<2> The second one was handled first.
+<3> Here the handlers implement `OrderedExecution`, and two hundred notifications are handled in order.
+
+[source,java]
+----
+include::{njs-tests}/SignalsTests.java[tag=ordered,indent=0]
+----
+<1> Signals of a protocol with equal keys are handled one after another, in the order they arrived.
+Signals with different keys do not wait for each other.
+
+=== A body is a stream
+
+A signal's body does not have to fit in memory. The receiver starts while the sender is still writing:
+
+[source,java]
+----
+include::{njs-tests}/SignalsTests.java[tag=streaming,indent=0]
+----
+<1> The server has read the first byte...
+<2> ...before the client writes the rest.
+
+=== No back pressure
+
+[source,java]
+----
+include::{njs-tests}/SignalsTests.java[tag=pressure,indent=0]
+----
+<1> The server reads nothing until the client has written everything.
+<2> The client wrote 64 MB without waiting. The bytes were in the memory of one of the sides.
+
+If TCP's flow control reached the sender, this test would time out. Net4j reads the connection for all
+of its channels, so it cannot stop reading because one of them is slow, and it does not tell the
+sender to stop.
+
+=== Demand over the wire
+
+Java has an interface for back pressure, `java.util.concurrent.Flow`: a subscriber requests a number of
+items, and the publisher sends no more than that. Over Net4j it takes five one-way signals: `REQUEST`
+and `CANCEL` from the subscriber, `NEXT`, `COMPLETE` and `ERROR` from the publisher. A subscription is a
+channel, so many of them share a connection.
+
+[source,java]
+----
+include::{njs-tests}/RemoteFlow.java[tag=flow,indent=0]
+----
+<1> The handlers use ordered execution, because the `Flow` contract requires that a subscriber's methods
+are called one at a time and in order.
+<2> The subscription opens a channel. Closing it when the subscription ends is left out.
+<3> The subscriber's demand goes to the publisher.
+<4> The publisher's subscription gets the demand as if the subscriber were local.
+
+The publisher in the test logs the demand it receives, and the subscriber logs what it has processed:
+
+[source,java]
+----
+include::{njs-tests}/RemoteFlowTests.java[tag=subscribe,indent=0]
+----
+<1> The subscriber asks for two more items when it is done with two.
+<2> The publisher, on the other side of the connection, publishes nothing that was not asked for.
+
+== Telemetry
+
+Net4j has no telemetry of its own. This is what one call looks like when both sides record it into one
+trace. The first column is the span, the second its kind, and the third the program that recorded it:
+
+[listing]
+----
+include::{njs-target}/evidence/trace.txt[]
+----
+
+The call is a `CLIENT` span on one side and a `SERVER` span on the other. The notification that the
+server sent while it handled the call is in the same trace, back in the client. The test that wrote
+this:
+
+[source,java]
+----
+include::{njs-tests}/TelemetryTests.java[tag=trace,indent=0]
+----
+<1> Telemetry is installed in a container, before its first acceptor or connector. The protocol and
+its signals do not know about it.
+<2> The trace, as above.
+
+The two services in the test have an OpenTelemetry SDK each, so nothing but the connection links their
+spans. A failed call has an error on both sides, with the exception each of them saw:
+
+[listing]
+----
+include::{njs-target}/evidence/failure.txt[]
+----
+
+The two sides also measure the duration of calls, in the histograms `rpc.client.call.duration` and
+`rpc.server.call.duration`. The names of spans, metrics and attributes follow OpenTelemetry's semantic
+conventions for remote procedure calls.
+
+=== How it works
+
+The code is one class, `Net4jTelemetry`, in the module next to this note's. It depends on Net4j and on
+the OpenTelemetry API, and uses only what Net4j offers to everybody.
+
+It is installed as a post-processor of the container, which sees every element the container creates:
+
+[source,java]
+----
+include::{njs-telemetry}/Net4jTelemetry.java[tag=install,indent=0]
+----
+<1> The server's half of a protocol is created through the container.
+<2> The client's half may be created with `new` and opened on a connector. The connector says so before
+anything is sent.
+<3> `sendAsync()` runs a call on another thread. The executor carries the caller's context there. Without
+it, asynchronous calls would start traces of their own.
+<4> A protocol can be seen twice, by its container and by a connector. It gets telemetry once.
+
+A protocol announces the beginning and the end of each signal:
+
+[source,java]
+----
+include::{njs-telemetry}/Net4jTelemetry.java[tag=listener,indent=0]
+----
+<1> The span of an outgoing signal starts here. For an incoming one, Net4j fires the same event on the
+thread that reads the connection, not on the one that will handle the signal, so it is not used.
+<2> The end is announced on the thread that ran the signal, with the exception if there was one.
+
+What remains is to carry the trace context to the other side. A stream wrapper can add bytes before
+the body of a signal and take them off:
+
+[source,java]
+----
+include::{njs-telemetry}/Net4jTelemetry.java[tag=wrapper,indent=0]
+----
+<1> The side that sends the signal writes the context, as a list of names and values. With the default
+propagator it is the W3C `traceparent`.
+<2> A confirmation carries nothing, because its receiver has the span already.
+<3> A signal that does not start with the context comes from a peer without telemetry. The bytes go back.
+<4> The parent is what came over the wire and nothing else. A pool's thread may still have another
+context.
+
+=== One side without telemetry
+
+[source,java]
+----
+include::{njs-tests}/TelemetryTests.java[tag=compatibility,indent=0]
+----
+<1> A server with telemetry serves clients without it.
+<2> A client with telemetry cannot call a server without it, because the server reads the context as the
+body. Install it on servers first.
+
+=== What Net4j could do better from the inside
+
+A class outside Net4j has limits that a few lines inside it would not have:
+
+* **Negotiation.** If the two sides agreed on a header when a channel is opened, a peer without telemetry
+  would not be a special case. Now the context is recognized by its first four bytes, and a body that
+  happens to start with the same four would be misread.
+* **The name of the signal.** A stream wrapper is not told which signal it wraps. The span of an incoming
+  signal gets its name at its end, so a sampler that decides by name at the beginning cannot see it.
+* **An event on the thread that handles a signal.** With one at the beginning, as there is one at the
+  end, the wrapper would only carry the context, and the listener would do the rest.
+* **The order of wrappers.** With other stream wrappers, such as compression, both sides have to add them
+  in the same order.
+
+The OpenTelemetry API is made to be a dependency of libraries. It is three small jars and does nothing
+until an application provides an SDK. The class is under the Eclipse Public License 2.0, so it can be
+copied from here.
+
+== Consequences
+
+* **Do not rely on order by accident.** Two notifications in a row can be handled in the other order. Use
+  `OrderedExecution` where order matters.
+* **Send demand, or bound what you send.** A call that streams a large body to a slow receiver fills its
+  memory. Calls that wait for a confirmation limit themselves, one-way notifications do not.
+* **Give the server time to change first.** Nothing but the two classes describes the content of a
+  signal. A change of what is written is a change of the protocol, on both sides at once.
+* **Bind the address you mean.** Without an address, a TCP acceptor listens on all network interfaces, at
+  port 2036, and accepts everybody. The tests use `localhost`.
+* **Add the missing jar.** Net4j's POM declares `org.eclipse.core.runtime` as optional, but without
+  `IProgressMonitor` from `org.eclipse.equinox.common` no container starts. The note's module adds that
+  jar without the rest of the platform:
+
+[source,xml]
+----
+include::{njs-pom}[tag=platform,indent=0]
+----
+
+== When it is a good choice
+
+This section is an opinion, not something a test can show.
+
+Net4j is a good choice when both ends are Java, stay connected, and both have something to say: a
+server that notifies its clients, a tool with a long conversation, a stream of changes. It needs one
+port on one side only, and it works the same inside one process, which makes a test or a single-user
+application the same code as a server.
+
+It is not the choice when the other end is not Java, when the contract has to be readable without the
+code, or when requests come one at a time from anywhere. HTTP with an OpenAPI document, or gRPC, are
+better there, and there are many more people who know them.
+
+== Tested with
+
+include::{njs-target}/tested-with.adoc[]
+
+== Sources
+
+* The tests in this note's module, which produced every listing and trace above.
+* `SignalProtocol`, `Signal` and `SignalReactor` in `org.eclipse.net4j` 4.23.0: read for the thread on
+  which each event is fired.
+* `ITCPAcceptor` in `org.eclipse.net4j.tcp` 4.6.0: read for the default address and port. No test opens
+  them.
+* The statement that WebSocket is one of the transports is from the artifact `org.eclipse.net4j.ws`. The
+  tests use TCP and the JVM transport.
+* https://opentelemetry.io/docs/specs/semconv/rpc/[OpenTelemetry's semantic conventions for RPC], for the
+  names of spans, metrics and attributes.
