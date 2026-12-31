@@ -178,7 +178,7 @@
 				<artifactId>maven-jar-plugin</artifactId>
 				<version>3.4.2</version>
 				<configuration>
-					<!-- A note has tests and no main code -->
+					<!-- Most notes have tests and no main code -->
 					<skipIfEmpty>true</skipIfEmpty>
 				</configuration>
 			</plugin>
@@ -391,6 +391,7 @@
 		<module>emf</module>
 		<module>net4j</module>
 		<module>cdo</module>
+		<module>terminal</module>
 		<module>recipes</module>
 		<module>book</module>
 	</modules>

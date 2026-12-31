@@ -24,6 +24,7 @@ describe, not on Nasdanika, so they are useful to anyone who uses those technolo
 | [A CDO Repository in Plain Java](cdo/repository) | CDO | Can a CDO server, its clients or a whole repository run in a plain Java program, with any EMF model, REST and telemetry? |
 | [Users of a CDO Repository](cdo/authentication) | CDO | Who is a user of a CDO server, how does it ask for a password, and what can be read on the way? |
 | [Access Rights in a CDO Repository](cdo/security) | CDO | What may a user read and write, what goes around the rights, and when is a user manager enough? |
+| [User Interfaces in a Terminal](terminal/user-interfaces) | PicoCLI, JLine, TamboUI | What can a Java program do in a terminal besides printing lines, what does each step cost, and how is it tested? |
 | [Publishing a Book](recipes/publishing) (draft) | Recipes | How do a Maven build, GitHub, Zenodo, Leanpub and Lulu fit together to publish one book in every form readers want? |
 
 ## How the notes are kept honest
@@ -52,6 +53,7 @@ support/                             what the notes' tests share: TestedWith, Re
 <technology>/pom.xml                 one aggregator per technology, such as emf/
 <technology>/<note>/
   pom.xml                            the note's name, description and third-party dependencies
+  src/main/java/                     a program to try, in a note that is about one
   src/test/java/                     the evidence: the tests, the source of every listing
   src/docs/asciidoc/article.adoc     the note's text
   src/docs/asciidoc/index.adoc       the note printed on its own, as an article

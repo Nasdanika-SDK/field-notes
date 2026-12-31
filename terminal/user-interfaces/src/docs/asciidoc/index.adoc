@@ -1,0 +1,23 @@
+= User Interfaces in a Terminal: A Nasdanika Field Note
+Pavel Vlasov
+:description: Five ways to talk to a Java program in a terminal: a command, a prompt, a few rows that show progress, a form and a screen. With PicoCLI, JLine and TamboUI, what each step can do that the one before cannot, a comparison with IDEs and web pages, and tests without a person at a terminal.
+:keywords: terminal, TUI, CLI, REPL, ANSI escape sequences, PicoCLI, JLine, TamboUI, Java, progress, forms, testing
+:lang: en
+:sectnums:
+:toc:
+:toclevels: 2
+:title-page:
+:listing-caption: Listing
+:table-caption: Table
+:source-language: java
+:tabsize: 4
+:hide-uri-scheme:
+:fieldnotes-repo: https://github.com/Nasdanika-SDK/field-notes
+:note-path: terminal/user-interfaces
+// Defaults for previews in an editor; the Maven build sets these
+ifndef::fieldnotes-root[:fieldnotes-root: ../../../../..]
+ifndef::runtime-version[:runtime-version: 2026.11.0]
+
+include::article.adoc[]
+
+include::{fieldnotes-root}/shared/about-note.adoc[]

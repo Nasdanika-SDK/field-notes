@@ -1,0 +1,21 @@
+$accent: cyan;
+
+ListElement:focus {
+	border-color: $accent;
+}
+
+ListElement-item:selected {
+	text-style: bold;
+}
+
+DialogElement {
+	border-color: $accent;
+}
+
+.out {
+	color: yellow;
+}
+
+.keys {
+	color: gray;
+}

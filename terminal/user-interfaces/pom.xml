@@ -1,0 +1,120 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+	<parent>
+		<groupId>org.nasdanika.sdk.fieldnotes</groupId>
+		<artifactId>terminal</artifactId>
+		<version>2026.11.0</version>
+	</parent>
+	<groupId>org.nasdanika.sdk.fieldnotes.terminal</groupId>
+	<artifactId>user-interfaces</artifactId>
+	<name>User Interfaces in a Terminal</name>
+	<description>Ways to talk to a Java program in a terminal: a command, a prompt, a line that is written again, a form and a screen, with PicoCLI, JLine and TamboUI, and what each of them is for.</description>
+
+	<properties>
+		<!-- The runtime has a copy of PicoCLI, so its BOM has no version for the original -->
+		<picocli.version>4.7.7</picocli.version>
+		<!-- In the runtime's BOM after 2026.11.0, and to be removed from here when the notes get there -->
+		<tamboui.version>0.7.0</tamboui.version>
+	</properties>
+
+	<dependencies>
+		<!-- tag::dependencies[] -->
+		<dependency>
+			<groupId>info.picocli</groupId>
+			<artifactId>picocli</artifactId>
+			<version>${picocli.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>org.jline</groupId>
+			<artifactId>jline</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>dev.tamboui</groupId>
+			<artifactId>tamboui-toolkit</artifactId>
+			<version>${tamboui.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>dev.tamboui</groupId>
+			<artifactId>tamboui-jline3-backend</artifactId>
+			<version>${tamboui.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>dev.tamboui</groupId>
+			<artifactId>tamboui-picocli</artifactId>
+			<version>${tamboui.version}</version>
+		</dependency>
+		<!-- end::dependencies[] -->
+
+		<!-- tag::pilot[] -->
+		<dependency>
+			<groupId>dev.tamboui</groupId>
+			<artifactId>tamboui-toolkit</artifactId>
+			<version>${tamboui.version}</version>
+			<classifier>test-fixtures</classifier>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>dev.tamboui</groupId>
+			<artifactId>tamboui-tui</artifactId>
+			<version>${tamboui.version}</version>
+			<classifier>test-fixtures</classifier>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>dev.tamboui</groupId>
+			<artifactId>tamboui-core</artifactId>
+			<version>${tamboui.version}</version>
+			<classifier>test-fixtures</classifier>
+			<scope>test</scope>
+		</dependency>
+		<!-- end::pilot[] -->
+		<dependency>
+			<groupId>org.nasdanika.sdk.fieldnotes</groupId>
+			<artifactId>support</artifactId>
+			<scope>test</scope>
+		</dependency>
+	</dependencies>
+
+	<build>
+		<plugins>
+			<!-- To try the program: java -jar target/user-interfaces-<version>.jar -->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-dependency-plugin</artifactId>
+				<version>3.11.0</version>
+				<executions>
+					<execution>
+						<id>copy-dependencies</id>
+						<phase>package</phase>
+						<goals>
+							<goal>copy-dependencies</goal>
+						</goals>
+						<configuration>
+							<includeScope>runtime</includeScope>
+							<outputDirectory>${project.build.directory}/lib</outputDirectory>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-jar-plugin</artifactId>
+				<!-- tag::manifest[] -->
+				<configuration>
+					<archive>
+						<manifest>
+							<mainClass>org.nasdanika.sdk.fieldnotes.terminal.library.LibraryCommand</mainClass>
+							<addClasspath>true</addClasspath>
+							<classpathPrefix>lib/</classpathPrefix>
+						</manifest>
+						<manifestEntries>
+							<Enable-Native-Access>ALL-UNNAMED</Enable-Native-Access>
+						</manifestEntries>
+					</archive>
+				</configuration>
+				<!-- end::manifest[] -->
+			</plugin>
+		</plugins>
+	</build>
+</project>

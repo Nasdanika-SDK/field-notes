@@ -1,0 +1,999 @@
+// The body of the note. index.adoc includes it as an article, and the collection includes it as a
+// chapter. Paths are relative to this file, because Asciidoctor resolves an include against the file
+// that contains it, so they work in both. A picture is found from the document, so its path is absolute.
+:tui-main: ../../main/java/org/nasdanika/sdk/fieldnotes/terminal
+:tui-tests: ../../test/java/org/nasdanika/sdk/fieldnotes/terminal
+:tui-styles: ../../main/resources/org/nasdanika/sdk/fieldnotes/terminal
+:tui-target: ../../../target
+:tui-pictures: {fieldnotes-root}/terminal/user-interfaces/target/evidence
+:tui-pom: ../../../pom.xml
+
+[.lead]
+A program in a terminal can take one command and end. It can also stay and take the next one, show how far it
+is, ask for several things in a form, or fill the whole window. This note builds one small program that does
+all of it in Java, with PicoCLI, JLine and TamboUI. It says what each step can do that the one before
+it cannot, what it costs, and how it is tested without a person at a terminal.
+
+ifdef::editor-notes[]
+[IMPORTANT,caption="Editor's note"]
+====
+This note was written by an AI assistant on 2026-12-31, and the author has not reviewed it. The idea, the order of
+the steps and the comparison with other user interfaces are the author's request. The examples and the
+wording are the assistant's, and so are the opinions in <<tui-contradictions>>, <<tui-compared>> and
+<<tui-choose>>.
+
+TamboUI is described in the note's own words, from its documentation and its code, and by trying it.
+====
+endif::[]
+
+== The belief
+
+* A program in a terminal prints lines and reads lines. If this is not enough, it needs a window or a browser.
+* Java has support for terminals, so a library is a convenience.
+* A user interface with a screen takes the place of the command line.
+* A screen has to be looked at, so it cannot be tested in a build.
+
+== The answer
+
+* **There are at least five ways to talk to a program in a terminal**, and they add up. The program of this note has all
+  of them, over the same few classes:
++
+[cols="2,4,4,3",options="header"]
+|===
+| Way | What the program can do | What the person can do | Made with
+| *A command*, <<tui-command>> | Answer, and end with a number | Say everything at once, or have a script say it | PicoCLI
+| *A prompt*, <<tui-prompt>> | Stay, and remember | Say one thing after another, with completion and history | JLine
+| *A few rows*, <<tui-count>> | Show how far it is | Wait, and know for what | TamboUI, inline
+| *A form*, <<tui-form>> | Ask for several things together, and check them | Fill them in, in any order, and correct them | TamboUI, inline
+| *A screen*, <<tui-screen>> | Show what there is, and answer each key | Look around and choose | TamboUI
+|===
+* **Java has the lines and not the terminal.** It can say whether there is a terminal, and read a line or a password. It cannot
+  say how wide the terminal is, write at a position or read a single key. See <<tui-java>>.
+* **A terminal has all of this**, and the program asks for it with characters that it prints. A library
+  knows which ones, and what the keys send back.
+* **A screen does not replace a command.** Scripts, build servers and AI assistants call commands. A screen is one more
+  command, for a person.
+* **A screen can be tested in a build**, because it is drawn in memory first. Every picture in this note was made by
+  a test.
+
+[#tui-library]
+== The example
+
+A small library: five books, three members, and loans. It is in memory, so this note has no database in it, and every
+program starts with all the books on the shelf:
+
+[source,java]
+----
+include::{tui-main}/library/Library.java[tag=library,indent=0]
+----
+
+None of the code around it needs Nasdanika. These are the dependencies:
+
+[source,xml]
+----
+include::{tui-pom}[tag=dependencies,indent=0]
+----
+
+The build makes a jar that can be started, so everything below can be tried:
+
+[source,shell,subs="attributes+"]
+----
+git clone https://github.com/Nasdanika-SDK/field-notes
+cd field-notes
+mvn package -pl terminal/user-interfaces -am
+cd terminal/user-interfaces/target
+java -jar user-interfaces-{runtime-version}.jar books
+----
+
+[#tui-command]
+== A command
+
+Words go in, text comes out, and there is a number at the end. It is the simplest way, and the only one that a program can
+use as easily as a person.
+
+PicoCLI turns the words into fields of an object, checks them, and writes the help. A command is a class:
+
+[source,java]
+----
+include::{tui-main}/library/LendCommand.java[tag=lend,indent=0]
+----
+
+This is enough for `library lend --help`:
+
+[source,text]
+----
+include::{tui-target}/evidence/help.txt[]
+----
+
+The commands of the library belong to one command, which has what they share:
+
+[source,java]
+----
+include::{tui-main}/library/LibraryCommand.java[tag=root,indent=0]
+----
+<1> The library. A command knows it and nothing about how it was called.
+<2> The terminal, if there is one. The first commands do not need it.
+
+=== An answer for a person and an answer for a program
+
+A person reads the text. A script looks at the number, the exit code, and reads the text if it has to:
+
+[source,java]
+----
+include::{tui-main}/library/LibraryCommand.java[tag=main,indent=0]
+----
+<1> Without this line, the exit code is 0 whatever has happened.
+
+[source,java]
+----
+include::{tui-tests}/CommandTests.java[tag=answers,indent=0]
+----
+<1> The command was right and the answer is no: 1.
+<2> The command was wrong: 2.
+<3> A complaint goes to the other output, `err`, so it does not end up in a file with the results.
+
+The test calls the command as a method, so it takes milliseconds. PicoCLI lets it take the place of both outputs:
+
+[source,java]
+----
+include::{tui-tests}/CommandTests.java[tag=run,indent=0]
+----
+<1> A program without a terminal, as on a build server.
+
+=== Colors, for whoever looks
+
+A color helps a person and gets in the way of a program, which finds strange characters between the words
+(<<tui-escapes>>). PicoCLI has a small markup for colors, and leaves them out when it is told to:
+
+[source,java]
+----
+include::{tui-main}/library/BooksCommand.java[tag=books,indent=0]
+----
+<1> The output of the command line, and not `System.out`, so that a test or a prompt can put another one in its place.
+<2> With colors or without them, decided once for the whole program.
+<3> The book is not in the markup. What comes from data should not be read as instructions.
+
+This is how the program decides:
+
+[source,java]
+----
+include::{tui-main}/library/LibraryCommand.java[tag=colors,indent=0]
+----
+<1> `isTerminal` is new in Java 22. Since then a console alone does not say that there is a terminal.
+<2> A convention, https://no-color.org/[NO_COLOR]: when this variable is set and is not empty, a person does not want colors.
+
+PicoCLI can decide by itself, with `Ansi.AUTO`, which is the default. In trials on Windows 11, outside of the tests, it
+found no colors in a console that has them, until the variable `TERM` was set. This is why the program
+decides.
+
+=== In a pipeline
+
+A test starts the program as a program of its own, without a terminal:
+
+[source,java]
+----
+include::{tui-tests}/ProgramTests.java[tag=pipeline,indent=0]
+----
+<1> No colors, because nobody looks.
+<2> A command that shows its progress to a person says only the result here.
+<3> A screen is not possible, and the program says so in the way that a script understands.
+
+=== Where it ends
+
+A command knows nothing about the one before it. The library in this note makes this visible: `lend` works, and
+the next `books` has the book on the shelf again, because it is another program. A real library keeps its loans in a file or in a
+database, and opening it takes time, for each command again. A command also has to be known before it can be typed.
+
+[#tui-prompt]
+== A prompt
+
+The program stays, and asks for one command after another. This is called a REPL: read, evaluate, print, loop. In a library it is the desk:
+
+.A desk
+image::{tui-pictures}/desk.svg[A prompt with a loan, a list of the books with the loan in yellow, and a loan that is refused,pdfwidth=80%]
+
+In Java the loop could be `Scanner.nextLine()`. The difference is in what happens while a line is typed. With JLine, the
+arrow keys go through the lines before, Tab completes what has been begun, and the cursor moves within
+the line. In the picture, `lend o`, Tab, `a` and Tab made the first line.
+
+[source,java]
+----
+include::{tui-main}/library/DeskCommand.java[tag=desk,indent=0]
+----
+<1> The line reader of JLine. The history is in memory, and JLine can keep it in a file.
+<2> The line as words. A title in quotes is one word, as in a shell.
+<3> The same commands as before. PicoCLI prints the complaint about a wrong one, and the loop goes on.
+<4> A person at a prompt expects Ctrl+C to throw away the line and not the program.
+<5> A command line for the same library, with its output in the terminal.
+
+What can be completed comes from the library:
+
+[source,java]
+----
+include::{tui-main}/library/DeskCommand.java[tag=completer,indent=0]
+----
+
+This is written by hand, because there are few commands. PicoCLI has a module, `picocli-shell-jline3`, that makes a
+completer from the commands. It was read about and not tried.
+
+The test types, and reads the screen. How it does this is in <<tui-tests>>:
+
+[source,java]
+----
+include::{tui-tests}/DeskTests.java[tag=desk,indent=0]
+----
+<1> A terminal in memory, 72 characters wide and 14 rows high.
+<2> `say` waits for the prompt and types. `\t` is the Tab key and `\r` is Enter.
+<3> The second command knows what the first one did.
+<4> A mistake is answered, and the prompt is still there.
+<5> The arrow key, twice: the line before the last one.
+<6> Ctrl+C: this line is not run.
+
+=== Where it ends
+
+Everything is still one line after another. A question is asked, answered, and gone. The program cannot show something that
+changes, and a person cannot go back to the first question from the third one.
+
+[#tui-escapes]
+== What travels to a terminal
+
+A terminal shows the characters that a program prints. Some of them are not shown. They tell the terminal to do
+something. Most begin with the character 27, _escape_, and are called ANSI escape sequences, after a standard that is now
+ECMA-48. Nothing in this section needs a library. The tests print the sequences to the emulator of a terminal that comes with
+JLine, and look at what it shows.
+
+A color is text, too:
+
+[source,java]
+----
+include::{tui-tests}/EscapeTests.java[tag=styles,indent=0]
+----
+<1> `ESC[1;31m` is bold and red, and `ESC[0m` ends it.
+<2> 26 characters can be seen.
+<3> 37 were sent. A program that reads the output gets all of them, and one that calculates the width of a
+column from the length of a string is wrong.
+
+A line can be written again, and this is the simplest way to show progress:
+
+[source,java]
+----
+include::{tui-tests}/EscapeTests.java[tag=again,indent=0]
+----
+<1> `\r` goes back to the beginning of the line, and `ESC[K` erases the rest of it.
+<2> A person sees one line that changes.
+<3> A file receives all of them, so it is better not to send them to a file.
+
+Text can go anywhere:
+
+[source,java]
+----
+include::{tui-tests}/EscapeTests.java[tag=anywhere,indent=0]
+----
+<1> Erases the screen.
+<2> Row 3, column 10. Counting begins with 1.
+
+A program that fills the window should leave it as it was. For this a terminal has a second screen, the alternate screen, without a
+history to scroll through. An editor in a terminal uses it, and what was there before comes back when the editor ends:
+
+[source,java]
+----
+include::{tui-tests}/EscapeTests.java[tag=alternate,indent=0]
+----
+<1> To the second screen.
+<2> And back.
+
+=== Text from somewhere else
+
+The terminal does not know who has written the characters. A title in a catalog can have sequences in it, and
+they are obeyed:
+
+[source,java]
+----
+include::{tui-tests}/EscapeTests.java[tag=hostile,indent=0]
+----
+<1> A title that erases the screen and writes something else.
+<2> The rest of the catalog is gone.
+<3> A program that prints what others have written replaces control characters first. In Java, `\p{Cntrl}` is not enough,
+because it leaves out those above 127, and one of them can begin a sequence, too.
+
+=== Where it ends
+
+The sequences go to the terminal, and very little comes back. A program that knows them can write in the middle of the window, and
+does not know where the middle is. It cannot read a key before Enter is pressed, because until then the
+operating system keeps the line. And a key is a sequence, too, which depends on the terminal and on what it was told before: the
+arrow up is `ESC[A`, and at the prompt above it is `ESC O A`.
+
+[#tui-java]
+== What Java has
+
+Java has `System.console()`. This is what it can do:
+
+[source,java]
+----
+include::{tui-tests}/ProgramTests.java[tag=console,indent=0]
+----
+<1> In a pipeline there is no terminal, and Java says so.
+<2> The names of all the public methods of `java.io.Console`.
+
+[source,text]
+----
+include::{tui-target}/evidence/console.txt[]
+----
+
+Lines, passwords without showing them, and whether there is a terminal at all. There is no size, no position,
+no color and no key. `java.lang.IO`, which is new in Java 25, also reads and prints lines.
+
+There is more in the JDK than in its interface. From Java 22 to 24, `System.console()` had a copy of JLine
+behind it by default, as `jshell` does. Java 25 went back to the simple one. The copy is in the module `jdk.internal.le`, which is
+not for programs.
+
+So a program in Java prints the sequences itself, asks the operating system for the rest, through the Foreign Function and
+Memory API for example, or uses a library that does both.
+
+[#tui-terminal]
+== A terminal as an object
+
+JLine is this library. Its `Terminal` has a size, which can change while the program runs. It has a mode in which every
+key arrives at once. It knows sequences by what they are for, and not by what they are:
+
+[cols="3,4,4",options="header"]
+|===
+| What for | With sequences | With a `Terminal`
+| How large is it? | | `getWidth()`, `getHeight()`
+| Write at row 3, column 10 | `ESC[3;10H` | `puts(Capability.cursor_address, 2, 9)`
+| Bold and red | `ESC[1;31m` | `AttributedStyle.BOLD.foreground(AttributedStyle.RED)`
+| To the second screen | `ESC[?1049h` | `puts(Capability.enter_ca_mode)`
+| Every key at once | | `enterRawMode()`
+| What does the arrow up send? | It depends | `KeyMap.key(terminal, Capability.key_up)`
+|===
+
+The program opens it when a command needs it:
+
+[source,java]
+----
+include::{tui-main}/library/ProgramTerminal.java[tag=open,indent=0]
+----
+<1> The terminal that the program was started in. JLine would otherwise make a _dumb_ one when there is none, which
+is a surprise in a pipeline.
+<2> No terminal is an ordinary answer and not an error.
+
+On recent versions of Java, JLine causes a warning about native access when it is on the class path. The program's jar allows it, in its
+manifest, for the case that it is started with `java -jar`:
+
+[source,xml]
+----
+include::{tui-pom}[tag=manifest,indent=0]
+----
+
+=== A list to choose from
+
+This is generic, and it is enough for a small screen: a list in the middle of the window, and the arrow keys.
+
+.A list, with a terminal and nothing else
+image::{tui-pictures}/chooser.svg[Five titles in the middle of a window with the second one highlighted,pdfwidth=65%]
+
+First, what the keys mean:
+
+[source,java]
+----
+include::{tui-tests}/Chooser.java[tag=keys,indent=0]
+----
+<1> Both names of the arrow key: what the terminal's description says, and what it sends in the ordinary mode.
+
+Then the loop: draw, wait for a key, change something, and draw again.
+
+[source,java]
+----
+include::{tui-tests}/Chooser.java[tag=choose,indent=0]
+----
+<1> From here on, keys arrive at once and are not shown.
+<2> The second screen, and no cursor.
+<3> Waits for a key that means something.
+<4> The end of the input.
+<5> Whatever has happened, the terminal is given back as it was. A program that forgets this leaves a person with a shell that does
+not show what they type.
+
+And drawing:
+
+[source,java]
+----
+include::{tui-tests}/Chooser.java[tag=draw,indent=0]
+----
+<1> The middle can be calculated now.
+<2> `cursor_address` counts from 0. JLine turns it into the sequence, which counts from 1.
+<3> The style is an object, and JLine knows how many colors the terminal has.
+
+=== Where it ends
+
+This was a list of five titles. With fifty it has to scroll. With a second list there is a question which one gets the keys. When the
+window changes its size, everything has to be calculated again. And the whole screen is sent for every key, which can flicker, and is slow
+over a slow connection.
+
+None of this is about a library of books, and all of it has been solved.
+
+[#tui-tamboui]
+== TamboUI
+
+https://tamboui.dev/[TamboUI] is a Java library for user interfaces in a terminal. It follows
+https://ratatui.rs/[ratatui], which is written in Rust, and has the same ideas: a screen that is drawn in memory, widgets that draw
+themselves into a rectangle, and a layout that divides rectangles. Its documentation calls it experimental, and says that
+its interfaces may change. The license is MIT.
+
+It has layers, and a program can use any of them:
+
+[cols="2,4,3",options="header"]
+|===
+| Layer | What it does | In this note
+| Widgets | Draw into a buffer. A program can do this without a loop and without a terminal. | <<tui-buffer>>
+| `TuiRunner` | The loop: events come in, and a function draws | <<tui-loop>>
+| Toolkit | Elements that have children, get keys and are styled, with a focus | <<tui-shelf>>, <<tui-screen>>
+| Inline | The same in a few rows below the prompt, without taking the window | <<tui-count>>, <<tui-form>>
+|===
+
+[#tui-buffer]
+=== A screen in memory
+
+A buffer is a rectangle of cells, and a cell is a character with a style:
+
+[source,java]
+----
+include::{tui-tests}/WidgetTests.java[tag=buffer,indent=0]
+----
+<1> 24 columns and 3 rows.
+<2> Column 2, row 1, counted from 0.
+<3> What does not fit is cut off and does not go to the next line.
+<4> The style is next to the character, and there is no sequence anywhere.
+
+**Why.** There are two reasons. Something can be drawn over something else, a dialog over a page, before anybody sees it. And a
+test can read a buffer.
+
+=== Only the difference
+
+The program draws the whole screen every time, into an empty buffer. This keeps it simple: it says what there
+is now, and never what has changed. TamboUI compares it with the buffer before:
+
+[source,java]
+----
+include::{tui-tests}/WidgetTests.java[tag=diff,indent=0]
+----
+<1> What the terminal shows.
+<2> What it should show, all of it.
+<3> One cell of 1920 is sent.
+
+This is what it means for the list above, drawn with a widget of TamboUI. `step` is what a terminal
+receives for one step down:
+
+[source,java]
+----
+include::{tui-tests}/ChooserTests.java[tag=cost,indent=0]
+----
+<1> The list that was written by hand erases the screen, and sends the last title again, which has not changed.
+<2> The widget sends the two rows that have changed.
+
+These are the numbers of characters, sequences included, with the whole screen of the library (<<tui-screen>>) below them:
+
+[source,text]
+----
+include::{tui-target}/evidence/sent.txt[]
+include::{tui-target}/evidence/sent-screen.txt[]
+----
+
+In size, the difference is small for a list of five titles, and a first screen is larger, because TamboUI also
+switches on a few things in the terminal. In the library a step changes two rows and the card.
+
+**Why.** Nothing is erased, so nothing flickers. And a program can draw as often as it likes: TamboUI does it 25 times
+a second (<<tui-loop>>), and a test confirms that nothing is sent as long as nothing changes.
+
+[#tui-layout]
+=== Layout
+
+A layout divides a rectangle into rectangles. Each of them has a constraint: a length, a percentage, a
+smallest or a largest size, or a part of what is left.
+
+[source,java]
+----
+include::{tui-tests}/WidgetTests.java[tag=layout,indent=0]
+----
+<1> In a narrow window the card goes below the shelf.
+<2> 60 percent, and the rest.
+<3> The same function for a wide window and for a narrow one. It is only arithmetic.
+
+**Why.** A window has any size, and it changes. A program that draws everything every time asks for the size
+every time, too, so a change needs no code of its own.
+
+[#tui-widgets]
+=== Widgets and their state
+
+A widget is made, draws itself once and is forgotten. What has to be remembered is in an object of its
+own: which row is selected, and which one is at the top.
+
+[source,java]
+----
+include::{tui-tests}/WidgetTests.java[tag=table,indent=0]
+----
+<1> The state stays with the program.
+<2> Four rows, so there is a place for the header and three books.
+<3> A table is made for this moment, from the books as they are now.
+<4> The fifth book is selected, so the table has scrolled to it.
+<5> Drawing has changed the state: the first book to be seen is the third one.
+
+**Why.** The table has no copy of the books. When a book is added, there is nothing to tell the table, and no listener
+to remove when it is gone.
+
+These are a few of the widgets:
+
+.A few widgets
+image::{tui-pictures}/widgets.svg[Tabs, a table with a selected row, a bar chart, a sparkline and a gauge,pdfwidth=90%]
+
+And these are the ones that the documentation lists for version 0.7.0:
+
+[cols="1,4",options="header"]
+|===
+| For | Widgets
+| Text | Paragraph, WaveText
+| Choosing | ListWidget, Table, Tree, Tabs, Select, Checkbox, Toggle
+| Typing | TextInput, TextArea
+| Numbers | Gauge, LineGauge, Sparkline, DualSparkline, BarChart, Chart, Calendar
+| Drawing | Canvas
+| Around the others | Block, Scrollbar, Spinner
+|===
+
+[#tui-loop]
+=== The loop
+
+`TuiRunner` has the loop that <<tui-terminal>> had to write: it opens the second screen, draws, waits, gives the event to a function,
+and gives the terminal back at the end. This is the list again:
+
+[source,java]
+----
+include::{tui-tests}/WidgetChooser.java[tag=choose,indent=0]
+----
+<1> The widget has the titles, and knows how to scroll.
+<2> The state has the choice.
+<3> The runner opens the terminal, and closes it whatever happens.
+<4> An event changes the state. `isDown` asks what a key means and not which one it is (<<tui-keys>>). The answer says whether to draw again.
+<5> Drawing reads the state.
+
+**Why.** Everything happens in one thread, one thing after another, so the state needs no locks.
+
+What another thread has found out is handed to this one, with `runOnRenderThread`. There is one thing to know about it:
+
+[source,java]
+----
+include::{tui-tests}/LoopTests.java[tag=news,indent=0]
+----
+<1> The loop runs this between two events, and the state has changed.
+<2> The screen has not, because no event asked for drawing.
+<3> An event does.
+
+By default this cannot be noticed, because there is an event 25 times a second, a tick, which also makes animations
+possible. A program that turns the ticks off, with `noTick()`, has to send an event with its news.
+
+[#tui-shelf]
+=== A program with TamboUI alone
+
+The toolkit is the layer for most programs. An element is a widget with its state, the keys it understands
+and a place among others. This is a whole program:
+
+[source,java]
+----
+include::{tui-main}/shelf/Shelf.java[tag=shelf,indent=0]
+----
+<1> A list remembers what is selected, so it is kept, and not made again each time.
+<2> What there is to see now. The rest is made again each time.
+<3> No terminal is named. TamboUI takes the one that it finds among the dependencies.
+
+.A program with TamboUI alone
+image::{tui-pictures}/shelf.svg[A list of three titles in a box with the second one selected and a line below it,pdfwidth=60%]
+
+It needs two artifacts, `tamboui-toolkit` and a backend, such as `tamboui-jline3-backend`. It does not need PicoCLI. This is the way for a
+program that is a screen and nothing else, such as a game or a monitor.
+
+[source,shell,subs="attributes+"]
+----
+java -cp user-interfaces-{runtime-version}.jar org.nasdanika.sdk.fieldnotes.terminal.shelf.Shelf
+----
+
+[#tui-keys]
+=== Keys by their meaning
+
+A person who uses vim goes down with `j`. The program asks what a key means, so this is not a change of the program:
+
+[source,java]
+----
+include::{tui-tests}/ShelfTests.java[tag=bindings,indent=0]
+----
+<1> There are also sets for Emacs, IntelliJ and Visual Studio Code, and a set can be loaded from a file.
+<2> Two down, and then one up.
+
+**Why.** Hands remember. Also, a letter that is a command in the program, such as `l` for lending below, can
+already mean something in such a set. This is a reason to look at the sets before choosing letters.
+
+[#tui-count]
+=== A few rows that show how far it is
+
+Counting the books takes a while. This does not need the window. _Inline_ means that TamboUI takes a few rows below the
+prompt. What has happened goes up into the history, and what is happening stays in the two rows:
+
+.How far it is
+image::{tui-pictures}/count.svg[A line about a missing book above the current title and a green bar with 3 of 5,pdfwidth=70%]
+
+The command tells somebody how it is going, and does not know who that is:
+
+[source,java]
+----
+include::{tui-main}/library/CountCommand.java[tag=count,indent=0]
+----
+<1> The result goes to the output, for a person and for a program.
+<2> A bar when there is a terminal, and nothing when there is none.
+
+[source,java]
+----
+include::{tui-main}/library/CountCommand.java[tag=bar,indent=0]
+----
+<1> Two rows of the terminal, without a loop. The command calls it when it has something to say.
+<2> Any widget can draw here.
+<3> A line above the rows, which stays.
+<4> The rows are given back, so the result is printed where they were (<<tui-found>>).
+
+[source,java]
+----
+include::{tui-tests}/FormTests.java[tag=count,indent=0]
+----
+<1> In the middle of it.
+<2> This has been found, and it is above the rows.
+<3> At the end there is what was found, and the result.
+
+**Why.** A bar says that the program is alive, and whether there is time for a coffee. It should not cost
+the messages, which are still needed when it is gone.
+
+[#tui-form]
+=== A form under the prompt
+
+`library lend origin ada` has everything. `library lend origin` does not say who. A command can refuse, and it does so when nobody can be
+asked:
+
+[source,java]
+----
+include::{tui-tests}/CommandTests.java[tag=missing,indent=0]
+----
+
+When there is a person, it asks:
+
+.A command asks
+image::{tui-pictures}/form.svg[A form with a book and a member and a number of weeks below a command, with a complaint about the member,pdfwidth=70%]
+
+[source,java]
+----
+include::{tui-main}/library/LendCommand.java[tag=call,indent=0]
+----
+<1> The person has left the form.
+<2> The answer is the same, whether the words came from the command line or from the form.
+<3> Nobody can be asked, so this is a wrong command.
+
+The state of a form has what is known already. What cannot be chosen is not offered:
+
+[source,java]
+----
+include::{tui-main}/library/LendForm.java[tag=state,indent=0]
+----
+<1> Only the books that are on the shelf.
+
+[source,java]
+----
+include::{tui-main}/library/LendForm.java[tag=form,indent=0]
+----
+<1> The form draws the state, and changes it when a key is pressed.
+<2> A check of the program's own.
+<3> `range` accepts an empty field, so there is a check for this, too.
+<4> This runs when all the checks have passed.
+
+The form is inline, too. Unlike the bar, it has to wait for keys, so it needs a loop:
+
+[source,java]
+----
+include::{tui-main}/library/LendForm.java[tag=ask,indent=0]
+----
+<1> Seven rows.
+<2> Nothing moves, so there is no need for ticks.
+<3> The function gives the element, as in <<tui-shelf>>.
+<4> The rows are given back, as before.
+
+[source,java]
+----
+include::{tui-tests}/FormTests.java[tag=form,indent=0]
+----
+<1> A command without a member.
+<2> The second field, a name that is not known, and Enter.
+<3> Three times backspace, and a name that is known.
+<4> Nothing is left of the form. In the history of the terminal it looks as if the person had known all the words.
+
+**Why.** Compare this with three questions one after another. Here the second answer can be corrected after
+the third one, the weeks have a default that can be seen, and a mistake is next to its field.
+
+[#tui-screen]
+=== The library on a screen
+
+A person who does not know what there is cannot type it. A screen shows it. This is `library screen`:
+
+.The books, and what is known about one of them
+image::{tui-pictures}/screen.svg[A list of books with one that is out in yellow and a card with its author and its borrower,pdfwidth=90%]
+
+[source,java]
+----
+include::{tui-main}/library/LibraryScreen.java[tag=state,indent=0]
+----
+<1> The list, with the keys that it understands when it has the focus.
+<2> The dialog, if there is one.
+
+[source,java]
+----
+include::{tui-main}/library/LibraryScreen.java[tag=render,indent=0]
+----
+<1> The books as they are now. While the dialog is open, the list does not take keys.
+<2> The dialog over the page.
+<3> A class, as in HTML. How it looks is said elsewhere (<<tui-stylesheet>>).
+
+Lending is the form from <<tui-form>>, in a dialog:
+
+.The same form in a dialog
+image::{tui-pictures}/dialog.svg[A dialog with the form over the list of books,pdfwidth=90%]
+
+[source,java]
+----
+include::{tui-main}/library/LibraryScreen.java[tag=dialog,indent=0]
+----
+<1> What to do when the form is complete is the only difference to the command.
+
+**Why.** The screen and the form know nothing about a command line, a terminal or each other's place. This is why the
+form could be used twice, and why the screen can be tested without a terminal.
+
+[#tui-picocli]
+=== PicoCLI and TamboUI together
+
+A screen is one more command:
+
+[source,java]
+----
+include::{tui-main}/library/ScreenCommand.java[tag=screen,indent=0]
+----
+<1> The module `tamboui-picocli` has options for the command line, such as `--mouse`.
+<2> Without a terminal, there is a message and the exit code 2.
+<3> The terminal that the program has opened already. A prompt has one, and `screen` can be called from there.
+<4> An exception while drawing is kept (<<tui-found>>).
+<5> Until somebody presses `q`.
+
+PicoCLI has the words and TamboUI has the screen, and there is little between them. The commands stay useful without a screen, and
+the screen adds no second way to lend a book.
+
+The whole way, from the command line to what a terminal shows:
+
+[source,java]
+----
+include::{tui-tests}/ScreenTests.java[tag=screen,indent=0]
+----
+<1> The command `screen`, in a thread of its own.
+<2> The next book, and the card changes.
+<3> The dialog.
+<4> The end, with the exit code 0.
+<5> The window is as it was before.
+
+[#tui-stylesheet]
+=== Styles in a file
+
+Colors are a matter of taste, and some people cannot tell red from green. TamboUI can read them from a file that looks like CSS:
+
+[source,css]
+----
+include::{tui-styles}/library/library.tcss[]
+----
+
+[source,java]
+----
+include::{tui-main}/library/ScreenCommand.java[tag=styles,indent=0]
+----
+
+`ListElement` is the name of an element, `:focus` and `:selected` are states, and `.out` is the class from the
+listing above. A program with two such files has two themes.
+
+[#tui-tests]
+=== Tests without a person
+
+There are three ways, and each of them sees something else:
+
+[cols="2,4,4",options="header"]
+|===
+| With | What it sees | What for
+| A buffer | What a widget draws | Widgets and layouts, <<tui-buffer>>
+| A pilot | Elements and the state of the program. It does not see the picture, because the backend for tests does not keep it. | What happens when keys are pressed
+| A terminal in memory | Everything that a terminal shows, sequences included | The program as a whole, <<tui-prompt>> and <<tui-picocli>>
+|===
+
+The pilot comes with TamboUI, in jars with the classifier `test-fixtures`. This note needs three of them:
+
+[source,java]
+----
+include::{tui-tests}/library/LibraryScreenTests.java[tag=pilot,indent=0]
+----
+<1> The screen without a command and without a terminal.
+<2> Presses a key, and waits until it has been handled.
+<3> A field of a form can be found by its name.
+
+The terminal in memory is a class of this note, `VirtualTerminal`, of about a hundred lines. It is made of two parts of JLine: a
+`LineDisciplineTerminal`, which takes keys and gives the bytes that a program writes, and an emulator, `ScreenTerminal`, which shows what these bytes do. The
+pictures in this note are its screens, exported as SVG by TamboUI.
+
+[#tui-backends]
+=== Terminals of other kinds
+
+TamboUI reaches the terminal through a backend. There are three: one with JLine, one with the Foreign Function and Memory API of Java 22
+and later, which needs no other library, and one with Aesh, which the documentation recommends for terminals over SSH and in a browser. The one with JLine was
+tested here. The others were read about.
+
+[#tui-found]
+=== Found in version 0.7.0
+
+These are details of one version. The first four have tests, which will say when they
+have changed.
+
+* **A screen that fails ends as if nothing had happened.** An exception while drawing is shown on the screen, and after `q` the
+  method `run` returns. A command would end with 0. `ScreenCommand` has a handler for errors that keeps the exception, so
+  it ends with 1.
++
+--
+[source,java]
+----
+include::{tui-tests}/LoopTests.java[tag=failure,indent=0]
+----
+<1> The next line is reached.
+<2> The person has seen it.
+<3> And a script has not.
+--
+* **Rows that are cleared are not given back.** An inline display with `clearOnClose()` leaves the cursor below its rows, so there are empty lines between
+  the command and its answer. It also clears only from the cursor down:
++
+--
+[source,java]
+----
+include::{tui-tests}/InlineTests.java[tag=cleared,indent=0]
+----
+<1> The cursor is in the first row.
+<2> The rows are empty and still there.
+<3> The cursor is in the third row, as in a form with the third field in use.
+<4> Two rows stay.
+
+This is why `ProgramTerminal` goes back up and erases:
+
+[source,java]
+----
+include::{tui-main}/library/ProgramTerminal.java[tag=rows,indent=0]
+----
+--
+* **`Validators.range` accepts an empty field**:
++
+[source,java]
+----
+include::{tui-tests}/FormTests.java[tag=range,indent=0]
+----
+* **`--tick-rate 0` does not turn off the ticks**, although the help of the option says so.
+* **An inline display writes all of its rows for every tick**, in trials outside of the tests. `noTick()` avoids this.
+* **Enter does not submit a form from a field with choices**, only from one with text. This was read in the code.
+
+[#tui-contradictions]
+== What each step resolves
+
+Behind each step there is a contradiction: something has to be so, and for another good reason it must not be. A
+compromise gives a little of both. Often there is something better, because the two are not needed at the same time, in
+the same place, or for the same reader.
+
+*A command* must speak to a person, with colors and sentences, and to a program, which needs neither. So it has two
+outputs and a number, and colors only when somebody looks.
+
+*A prompt* must stay, to remember what was opened and what was said, and each command must be finished when it is done, to
+be simple. So the program stays and the commands do not. They are the same as before.
+
+*A few rows* must show what is happening, and must not fill the history with it. So what has happened goes up and stays, and
+what is happening is written again in the same place.
+
+*A form* must ask everything, or the program does not know enough, and must ask nothing, because whoever knows the
+command has said it already. So it asks only for what is missing, and only when there is somebody to ask.
+
+*A screen* needs the whole window, and must not take it, because there is something in it. So there are two screens, and
+the first one comes back.
+
+*Drawing* must be of everything, to be simple to write, and only of the difference, to be fast. So everything is drawn in memory, and
+the difference is sent.
+
+*A test* must see what a person sees, and there must be no person. The memory in which the screen is drawn resolves this
+one, too.
+
+A program has outgrown a step when it meets a contradiction that the step does not resolve. As long as it does not, the next step
+is only work.
+
+The word is from TRIZ, the method of Genrich Altshuller, who studied patents to find out how inventors solve problems. It is borrowed
+here, and the method is not.
+
+[#tui-compared]
+== Compared with an IDE and a web page
+
+This section, with the one about choosing, is an opinion. Nothing in it was tested.
+
+[cols="2,3,3,3",options="header"]
+|===
+| | In a terminal | In an IDE | In a browser
+| It is opened with | One word, in the directory where the work is | The IDE, which somebody has installed and opened | An address
+| It needs | Java, or nothing with a native image | A plug-in for each IDE, and for its next version | A server, or a page that can do without one
+| For | People who have a terminal open | People who have this IDE open | Everybody
+| On another computer | Over SSH, as if it were here | With the remote mode of the IDE | Always
+| It can show | Characters in cells, in a table or a simple chart | Text, trees, forms and diagrams | Anything
+| Called by a program | The commands can be. The screen cannot. | Hardly | The interface behind it can be
+| Rights | Those of the person who started it | The same | Have to be designed
+| Several people | Each has a program of their own | The same | One program for all
+| Read aloud by a screen reader | Lines, well. A screen that is drawn again, badly. | It depends on the IDE | Well, if the page was made with care
+| Tested | In memory, in milliseconds | In the IDE, or in a part of it | In a browser
+|===
+
+They are not exclusive. An IDE has a terminal in it, so a program for a terminal is in every IDE without a plug-in. And
+what the library can do is in one class, `Library`. A web page would be one more way to call it, next to the
+commands.
+
+[#tui-choose]
+=== How to choose
+
+* **Begin with commands.** A script, a build server and an AI assistant can use them at once, and every other
+  way can call them.
+* **Show progress** when something takes longer than a few seconds.
+* **Ask with a form** when people look up the arguments each time. They learn the command by using the form.
+* **Add a prompt** when opening something takes longer than using it, or when commands follow from each other.
+* **Add a screen** when people look around, compare, or watch something that changes.
+* **Go to the browser** when people without a terminal need it, when there are pictures, or when many should see the same.
+* **Go to an IDE** when the work is on the text that is open in it.
+
+A screen in a terminal is at its best in the middle: more than a list of lines, for people who are already there, without
+anything to install on a server. If it begins to need a mouse, pictures and three levels of menus, it is a web page in the wrong place.
+
+== Read and not tested
+
+* **Pictures.** `tamboui-image` shows images in terminals that can, and with characters elsewhere.
+* **Markdown.** `tamboui-markdown` draws it, also while it is still arriving, which is made for the answers of an AI assistant.
+* **Recording.** A session can be recorded, and a _tape_, a file with keys and pauses, can drive a program.
+* **Actions.** Methods with `@OnAction` are called for a named action. The names and their keys can be in a file.
+* **Tracing.** TamboUI has events for the Java Flight Recorder.
+* **Effects.** `tamboui-tfx` has transitions and other animations.
+* **Native images.** TamboUI and PicoCLI support GraalVM, for programs that start at once and need no Java.
+* **Completion in the shell itself.** PicoCLI generates a script for Bash and Zsh.
+* **Libraries of the same kind**, such as Lanterna, which is older, and the console UI of JLine. They were not compared.
+
+== Consequences
+
+* **Keep what the program does away from how it is talked to.** Here it is one class. This made five ways possible, and
+  a sixth one would not change it.
+* **Give a command its output, and do not print to `System.out`.** This one habit makes tests, prompts and progress possible.
+* **Ask whether there is a terminal, and have an answer for no.** There is none in a pipeline, in a scheduled job, and when an
+  assistant runs the command.
+* **Return exit codes, from a screen, too.**
+* **Open one terminal for the program** and hand it on. A prompt, a form and a screen can then follow each other.
+* **Give the terminal back in `finally`**, or let a library do it.
+* **Replace control characters** in text that comes from others before printing it.
+* **Test with a terminal in memory.** It found the empty lines below the form and the wrong name for an arrow key. A test of the state would have
+  found neither.
+* **Expect changes in TamboUI.** Its version begins with 0. The library's own classes do not know it, and the code that does is small.
+
+== Tested with
+
+include::{tui-target}/tested-with.adoc[]
+
+The operating system of the trials was Windows 11, with a pseudo console, which is what a terminal window uses there.
+
+== Sources
+
+* The tests in this note's module, which produced every listing, picture and file.
+* https://picocli.info/[PicoCLI's user manual], for commands, exit codes and colors.
+* https://jline.org/[JLine's documentation], and its code for the emulator and for the terminal in memory.
+* https://tamboui.dev/[TamboUI's documentation] and https://github.com/tamboui/tamboui[its code], tag `v0.7.0`, for the layers, the widgets, the backends and
+  the modules that were not tested. It is by the TamboUI contributors, under the MIT license.
+* https://ecma-international.org/publications-and-standards/standards/ecma-48/[ECMA-48], and
+  https://invisible-island.net/xterm/ctlseqs/ctlseqs.html[XTerm Control Sequences] for those that are not in the standard, such as the second screen.
+* https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/Console.html[`java.io.Console`] in Java 25, and
+  https://bugs.openjdk.org/browse/JDK-8351435[JDK-8351435], for the console going back to the simple one.
+* https://no-color.org/[NO_COLOR].

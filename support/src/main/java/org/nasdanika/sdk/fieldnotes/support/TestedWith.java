@@ -126,8 +126,15 @@ public final class TestedWith {
 					return new Artifact(groupId, path.getName(names - 3).toString(), path.getName(names - 2).toString(), build);
 				}
 			}
+			if (entries.size() > 1) {
+				// A jar with other jars in it, such as JLine's: the entry of the one that it is named after
+				String fileName = location.getFileName().toString();
+				entries = entries.stream()
+					.filter(entry -> fileName.startsWith(Path.of(entry.getName()).getParent().getFileName() + "-"))
+					.toList();
+			}
 			if (entries.size() != 1) {
-				throw new IllegalArgumentException(location + " has " + entries.size() + " pom.properties entries, expected one");
+				throw new IllegalArgumentException(location + " has " + entries.size() + " pom.properties entries for its name, expected one");
 			}
 			Properties properties = new Properties();
 			try (InputStream in = jar.getInputStream(entries.get(0))) {

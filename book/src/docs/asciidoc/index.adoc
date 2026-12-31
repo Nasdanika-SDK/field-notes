@@ -2,7 +2,7 @@
 Pavel Vlasov
 :doctype: book
 :description: Short articles about the technologies under Nasdanika, such as EMF, OpenTelemetry and the JVM, each one verified by a test that runs with every release of the Nasdanika SDK Runtime.
-:keywords: EMF, Eclipse Modeling Framework, Eclipse CDO, Net4j, OpenTelemetry, JVM, Java, learning tests, Nasdanika
+:keywords: EMF, Eclipse Modeling Framework, Eclipse CDO, Net4j, PicoCLI, JLine, TamboUI, OpenTelemetry, JVM, Java, learning tests, Nasdanika
 :lang: en
 :sectnums:
 :sectnumlevels: 2
@@ -73,6 +73,17 @@ include::{fieldnotes-root}/cdo/authentication/src/docs/asciidoc/article.adoc[lev
 == Access Rights in a CDO Repository
 
 include::{fieldnotes-root}/cdo/security/src/docs/asciidoc/article.adoc[leveloffset=+1]
+
+[#terminal]
+= The Terminal
+
+[partintro]
+Programs for people who work in a terminal, and for the scripts that they write there.
+
+[#terminal-user-interfaces]
+== User Interfaces in a Terminal
+
+include::{fieldnotes-root}/terminal/user-interfaces/src/docs/asciidoc/article.adoc[leveloffset=+1]
 
 [#recipes]
 = Recipes
