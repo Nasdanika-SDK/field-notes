@@ -1,7 +1,7 @@
 name: Build the field notes and publish the book to GitHub Pages
 
 # Runs the notes' tests and renders the notes and the book on every push and pull request.
-# On a push to main it also publishes book/target/site to https://nasdanika-sdk.github.io/field-notes/:
+# On a push to main it also publishes book/target/site to https://field-notes.sdk.nasdanika.org/:
 #
 #   index.html                             the book as one page
 #   nasdanika-field-notes-<version>.pdf    the book as a PDF

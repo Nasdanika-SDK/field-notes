@@ -11,7 +11,7 @@
 	<name>Nasdanika Field Notes Book</name>
 	<description>All the notes in one book, a part per technology.</description>
 	<!-- Where .github/workflows/field-notes.yml publishes the site; the book's colophon links to it -->
-	<url>https://nasdanika-sdk.github.io/field-notes/</url>
+	<url>https://field-notes.sdk.nasdanika.org/</url>
 
 	<properties>
 		<zephyr.doctype>book</zephyr.doctype>

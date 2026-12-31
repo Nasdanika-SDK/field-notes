@@ -23,7 +23,7 @@ Pavel Vlasov
 ifndef::fieldnotes-root[:fieldnotes-root: ../../../..]
 ifndef::runtime-version[:runtime-version: 2026.11.0]
 ifndef::nbok-dir[:nbok-dir: ../../../target/nasdanika/nbok]
-ifndef::site-url[:site-url: https://nasdanika-sdk.github.io/field-notes/]
+ifndef::site-url[:site-url: https://field-notes.sdk.nasdanika.org/]
 ifndef::pdf-name[:pdf-name: nasdanika-field-notes-{runtime-version}.pdf]
 
 include::front/colophon.adoc[]

@@ -9,7 +9,7 @@ Recipes, in `recipes/`, are notes about how parts fit together, such as publishi
 service documents itself; a recipe documents the connections. It says which steps the build checks
 and which are done by hand.
 
-Read the notes as one book at <https://nasdanika-sdk.github.io/field-notes/>. The book's colophon
+Read the notes as one book at <https://field-notes.sdk.nasdanika.org/>. The book's colophon
 links to its PDF.
 
 The notes are part of the Nasdanika Body of Knowledge. Their code depends on the technologies they
