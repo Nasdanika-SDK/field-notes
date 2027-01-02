@@ -21,6 +21,8 @@ import org.nasdanika.sdk.fieldnotes.terminal.library.ProgramTerminal;
 import dev.tamboui.backend.jline3.JLineBackend;
 import dev.tamboui.buffer.Buffer;
 import dev.tamboui.css.engine.StyleEngine;
+import dev.tamboui.image.Image;
+import dev.tamboui.markdown.MarkdownView;
 import dev.tamboui.picocli.TuiMixin;
 import dev.tamboui.toolkit.Toolkit;
 import dev.tamboui.tui.TuiRunner;
@@ -125,7 +127,9 @@ class ScreenTests {
 				Toolkit.class,
 				StyleEngine.class,
 				JLineBackend.class,
-				TuiMixin.class);
+				TuiMixin.class,
+				Image.class,
+				MarkdownView.class);
 	}
 
 }

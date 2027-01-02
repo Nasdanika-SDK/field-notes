@@ -44,6 +44,16 @@
 			<artifactId>tamboui-picocli</artifactId>
 			<version>${tamboui.version}</version>
 		</dependency>
+		<dependency>
+			<groupId>dev.tamboui</groupId>
+			<artifactId>tamboui-image</artifactId>
+			<version>${tamboui.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>dev.tamboui</groupId>
+			<artifactId>tamboui-markdown</artifactId>
+			<version>${tamboui.version}</version>
+		</dependency>
 		<!-- end::dependencies[] -->
 
 		<!-- tag::pilot[] -->

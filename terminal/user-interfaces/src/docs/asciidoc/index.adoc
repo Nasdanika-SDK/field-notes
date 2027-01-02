@@ -1,7 +1,7 @@
 = User Interfaces in a Terminal: A Nasdanika Field Note
 Pavel Vlasov
 :description: Five ways to talk to a Java program in a terminal: a command, a prompt, a few rows that show progress, a form and a screen. With PicoCLI, JLine and TamboUI, what each step can do that the one before cannot, a comparison with IDEs and web pages, and tests without a person at a terminal.
-:keywords: terminal, TUI, CLI, REPL, ANSI escape sequences, PicoCLI, JLine, TamboUI, Java, progress, forms, testing
+:keywords: terminal, TUI, CLI, REPL, ANSI escape sequences, PicoCLI, JLine, TamboUI, Java, progress, forms, images, Sixel, Markdown, testing
 :lang: en
 :sectnums:
 :toc:

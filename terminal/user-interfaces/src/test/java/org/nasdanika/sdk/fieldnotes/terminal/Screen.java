@@ -2,6 +2,8 @@ package org.nasdanika.sdk.fieldnotes.terminal;
 
 import java.lang.reflect.InvocationTargetException;
 import java.util.List;
+import java.util.regex.MatchResult;
+import java.util.regex.Pattern;
 
 import dev.tamboui.buffer.Buffer;
 import dev.tamboui.buffer.Cell;
@@ -18,10 +20,19 @@ record Screen(int columns, int rows, long[] cells) {
 	/** The emulator of JLine 3 takes these for "restore the cursor". A terminal ignores what it does not know. */
 	private static final String KEYBOARD_PROTOCOL = "\u001b\\[[<>=?][0-9;]*u";
 
+	/** It takes the parts of an exact color for something else, and knows 256 colors. */
+	private static final Pattern EXACT_COLOR = Pattern.compile("([34]8);2;(\\d+);(\\d+);(\\d+)");
+
+	/** And it has no pictures. */
+	private static final String PICTURES = "\u001b[P_][^\u001b]*\u001b\\\\";
+
 	static Screen after(String sent, int columns, int rows) {
 		try {
+			String known = EXACT_COLOR
+					.matcher(sent.replaceAll(KEYBOARD_PROTOCOL, "").replaceAll(PICTURES, ""))
+					.replaceAll(color -> color.group(1) + ";5;" + (16 + 36 * sixth(color, 2) + 6 * sixth(color, 3) + sixth(color, 4)));
 			Object emulator = EMULATOR.getConstructor(int.class, int.class).newInstance(columns, rows);
-			EMULATOR.getMethod("write", CharSequence.class).invoke(emulator, sent.replaceAll(KEYBOARD_PROTOCOL, ""));
+			EMULATOR.getMethod("write", CharSequence.class).invoke(emulator, known);
 			long[] cells = new long[columns * rows];
 			EMULATOR.getMethod("dump", long[].class, int.class, int.class, int.class, int.class, int[].class)
 					.invoke(emulator, cells, 0, 0, rows, columns, null);
@@ -31,6 +42,10 @@ record Screen(int columns, int rows, long[] cells) {
 		} catch (ReflectiveOperationException e) {
 			throw new IllegalStateException(e);
 		}
+	}
+
+	private static int sixth(MatchResult color, int part) {
+		return Math.round(Integer.parseInt(color.group(part)) / 51f);
 	}
 
 	private static final Class<?> EMULATOR = emulator();

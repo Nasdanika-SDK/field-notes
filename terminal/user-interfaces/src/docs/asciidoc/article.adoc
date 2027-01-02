@@ -17,7 +17,7 @@ it cannot, what it costs, and how it is tested without a person at a terminal.
 ifdef::editor-notes[]
 [IMPORTANT,caption="Editor's note"]
 ====
-This note was written by an AI assistant on 2026-12-31, and the author has not reviewed it. The idea, the order of
+This note was written by an AI assistant on 2026-12-31, with <<tui-images>> added on 2027-01-02, and the author has not reviewed it. The idea, the order of
 the steps and the comparison with other user interfaces are the author's request. The examples and the
 wording are the assistant's, and so are the opinions in <<tui-contradictions>>, <<tui-compared>> and
 <<tui-choose>>.
@@ -428,6 +428,7 @@ It has layers, and a program can use any of them:
 | `TuiRunner` | The loop: events come in, and a function draws | <<tui-loop>>
 | Toolkit | Elements that have children, get keys and are styled, with a focus | <<tui-shelf>>, <<tui-screen>>
 | Inline | The same in a few rows below the prompt, without taking the window | <<tui-count>>, <<tui-form>>
+| Pictures and Markdown | Modules with widgets of their own | <<tui-images>>
 |===
 
 [#tui-buffer]
@@ -796,6 +797,125 @@ include::{tui-main}/library/ScreenCommand.java[tag=styles,indent=0]
 `ListElement` is the name of an element, `:focus` and `:selected` are states, and `.out` is the class from the
 listing above. A program with two such files has two themes.
 
+[#tui-images]
+=== Pictures and Markdown
+
+A chart made of characters has a few steps in each direction. Many terminals can show pixels as well, so a chart can have thin lines and
+small letters, a book its cover, and a member a face. `tamboui-image` sends the picture, and `tamboui-markdown` draws the text next to
+it:
+
+.A chart that Java has drawn, and Markdown. The test has read the picture back from what was sent to the terminal
+image::{tui-pictures}/image-chart.svg[A line chart of loans by month next to a formatted text with a table and a list of tasks,pdfwidth=95%]
+
+This is a program of its own, with a chart, a cover and a picture from the web. It also shows a picture and a text of yours:
+
+[source,shell,subs="attributes+"]
+----
+java -cp user-interfaces-{runtime-version}.jar org.nasdanika.sdk.fieldnotes.terminal.image.ImageDemo
+java -cp user-interfaces-{runtime-version}.jar org.nasdanika.sdk.fieldnotes.terminal.image.ImageDemo ada.jpg --text ada.md
+----
+
+[source,java]
+----
+include::{tui-main}/image/Pages.java[tag=render,indent=0]
+----
+<1> The picture is a widget, like a list.
+<2> So is the text. Markdown can have headings, lists, tables, quotes, links and code with colors. A picture in Markdown is shown as its
+description and address, so here the picture is a neighbor and not a part of the text.
+<3> The widget knows how many rows the text needs in this width.
+
+==== Ask the terminal
+
+There are three ways to send pixels: Sixel, from the 1980s, and the newer ones of kitty and of iTerm2. TamboUI chooses by the variables of the
+environment. It does not know those of Windows Terminal and of Visual Studio Code, and shows blocks there. But a terminal can be asked:
+
+[source,java]
+----
+include::{tui-main}/image/Graphics.java[tag=questions,indent=0]
+----
+<1> In the way of kitty: could you show this one pixel?
+<2> How large is a cell in pixels?
+<3> What kind of device are you? Nearly every terminal answers this one, so after it there is no need to wait for the others.
+<4> The second form is explained below.
+
+[source,java]
+----
+include::{tui-tests}/ImageTests.java[tag=answers,indent=0]
+----
+<1> This is what Windows Terminal 1.25 has answered. The `4` is Sixel.
+<2> Windows is between a program and its terminal, with a pseudo console. The one that comes with Visual Studio Code passes the pictures on, and
+only the last two characters of kitty's answer. They are enough, because a terminal without kitty's way says nothing.
+<3> The pseudo console of Windows itself, build 26300, answers in the place of the terminal. It does not pass on Sixel and kitty, so the program should not
+send them.
+
+If nothing else is possible, there are blocks: two pixels in each cell, one above the other. A face can be recognized, and the letters in a chart cannot be read.
+
+[cols="2,3,3",options="header"]
+|===
+| Terminal | Pictures | How this is known
+| Windows Terminal 1.25 | Sixel | Tried
+| Visual Studio Code 1.151 on Windows | kitty, with the setting `terminal.integrated.enableImages`, which is off by default | The setting was read. The pseudo console and xterm.js, which is
+the terminal in it, were tried without the rest.
+| Eclipse, its terminal 1.2.0 | Blocks | There is nothing about pictures in its code. Not tried.
+|===
+
+==== A picture is not made of cells
+
+[source,java]
+----
+include::{tui-main}/image/PictureView.java[tag=view,indent=0]
+----
+<1> There is one parameter more than in an ordinary widget. Pixels do not go into the buffer but past it, to the terminal.
+<2> So TamboUI cannot compare them, and would send them again for each key. A picture stays until something is written over it, and is sent once.
+<3> The chart is told how many pixels there are, and draws itself in this size.
+<4> The way that the terminal has answered.
+
+The buffer does not know where the picture is. When the page is turned, a smaller picture would leave a part of the larger one before it, so the
+screen is cleared first:
+
+[source,java]
+----
+include::{tui-main}/image/Pages.java[tag=turn,indent=0]
+----
+<1> The terminal and the two buffers.
+
+==== Sixel in Windows Terminal
+
+Sixel usually has no more than 256 colors. The first pictures were twice as high as they should be, and the sky of the cover had stripes. In version 0.7.0, TamboUI
+does not say what shape a pixel has, and cuts the colors down to 216 without making up for it:
+
+[source,java]
+----
+include::{tui-tests}/ImageTests.java[tag=plain,indent=0]
+----
+<1> The first `0` means, by the standard, that a pixel is twice as high as wide. Windows Terminal does this, and other terminals may not.
+<2> A gray of 100 becomes one of 51. The thin gray lines of the chart became black, and were gone.
+
+Both can be corrected from outside:
+
+[source,java]
+----
+include::{tui-main}/image/Sixels.java[tag=sixels,indent=0]
+----
+<1> In the middle of the area.
+<2> TamboUI gets colors that it does not have to change. What a pixel has too much is taken from its neighbors, so that the
+color is right from a distance.
+<3> Pixels as high as wide, and how many of them there are.
+
+.Colors that go over into each other, with 216 of them
+image::{tui-pictures}/image-cover.svg[The cover of a book with an evening sky next to a formatted text about the book,pdfwidth=95%]
+
+[source,java]
+----
+include::{tui-tests}/ImageTests.java[tag=sixel,indent=0]
+----
+<1> What is sent now.
+<2> As wide as the cells that it was made for.
+<3> On average, the colors are this close to the original, of 255.
+
+**Why.** The text says what the picture means, and both can come from a program: the table in the picture above is Markdown made from the numbers of the chart. Markdown is also
+what AI assistants write.
+
 [#tui-tests]
 === Tests without a person
 
@@ -833,7 +953,7 @@ tested here. The others were read about.
 [#tui-found]
 === Found in version 0.7.0
 
-These are details of one version. The first four have tests, which will say when they
+These are details of one version. The first four, and what <<tui-images>> says about Sixel, have tests, which will say when they
 have changed.
 
 * **A screen that fails ends as if nothing had happened.** An exception while drawing is shown on the screen, and after `q` the
@@ -877,6 +997,7 @@ include::{tui-tests}/FormTests.java[tag=range,indent=0]
 ----
 * **`--tick-rate 0` does not turn off the ticks**, although the help of the option says so.
 * **An inline display writes all of its rows for every tick**, in trials outside of the tests. `noTick()` avoids this.
+* **Every cell is taken for 8 x 16 pixels** when a picture is scaled, whatever the terminal says. `Measured`, next to `ImageDemo`, gives the real size.
 * **Enter does not submit a form from a field with choices**, only from one with text. This was read in the code.
 
 [#tui-contradictions]
@@ -925,7 +1046,7 @@ This section, with the one about choosing, is an opinion. Nothing in it was test
 | It needs | Java, or nothing with a native image | A plug-in for each IDE, and for its next version | A server, or a page that can do without one
 | For | People who have a terminal open | People who have this IDE open | Everybody
 | On another computer | Over SSH, as if it were here | With the remote mode of the IDE | Always
-| It can show | Characters in cells, in a table or a simple chart | Text, trees, forms and diagrams | Anything
+| It can show | Characters in cells, in a table or a simple chart, and in some terminals pictures | Text, trees, forms and diagrams | Anything
 | Called by a program | The commands can be. The screen cannot. | Hardly | The interface behind it can be
 | Rights | Those of the person who started it | The same | Have to be designed
 | Several people | Each has a program of their own | The same | One program for all
@@ -946,16 +1067,16 @@ commands.
 * **Ask with a form** when people look up the arguments each time. They learn the command by using the form.
 * **Add a prompt** when opening something takes longer than using it, or when commands follow from each other.
 * **Add a screen** when people look around, compare, or watch something that changes.
-* **Go to the browser** when people without a terminal need it, when there are pictures, or when many should see the same.
+* **Go to the browser** when people without a terminal need it, when a picture has to be touched and not only seen, or when many should see the same.
 * **Go to an IDE** when the work is on the text that is open in it.
 
 A screen in a terminal is at its best in the middle: more than a list of lines, for people who are already there, without
-anything to install on a server. If it begins to need a mouse, pictures and three levels of menus, it is a web page in the wrong place.
+anything to install on a server. If it begins to need a mouse, a picture that answers to it, and three levels of menus, it is a web page in the wrong place.
 
 == Read and not tested
 
-* **Pictures.** `tamboui-image` shows images in terminals that can, and with characters elsewhere.
-* **Markdown.** `tamboui-markdown` draws it, also while it is still arriving, which is made for the answers of an AI assistant.
+* **Markdown that is still arriving.** `tamboui-markdown` is made for the answers of an AI assistant, and leaves out a mark that is not closed yet.
+* **The way of iTerm2** to show pictures. `ImageDemo --protocol iterm2` uses it, and it was not tried in a terminal that has it.
 * **Recording.** A session can be recorded, and a _tape_, a file with keys and pauses, can drive a program.
 * **Actions.** Methods with `@OnAction` are called for a named action. The names and their keys can be in a file.
 * **Tracing.** TamboUI has events for the Java Flight Recorder.
@@ -971,6 +1092,7 @@ anything to install on a server. If it begins to need a mouse, pictures and thre
 * **Give a command its output, and do not print to `System.out`.** This one habit makes tests, prompts and progress possible.
 * **Ask whether there is a terminal, and have an answer for no.** There is none in a pipeline, in a scheduled job, and when an
   assistant runs the command.
+* **Ask the terminal what it can show**, and not the environment. Have blocks or a text as the answer for no.
 * **Return exit codes, from a screen, too.**
 * **Open one terminal for the program** and hand it on. A prompt, a form and a screen can then follow each other.
 * **Give the terminal back in `finally`**, or let a library do it.
@@ -983,7 +1105,7 @@ anything to install on a server. If it begins to need a mouse, pictures and thre
 
 include::{tui-target}/tested-with.adoc[]
 
-The operating system of the trials was Windows 11, with a pseudo console, which is what a terminal window uses there.
+The operating system of the trials was Windows 11, with a pseudo console, which is what a terminal window uses there. The pictures were tried in Windows Terminal 1.25.3551.
 
 == Sources
 
@@ -994,6 +1116,8 @@ The operating system of the trials was Windows 11, with a pseudo console, which 
   the modules that were not tested. It is by the TamboUI contributors, under the MIT license.
 * https://ecma-international.org/publications-and-standards/standards/ecma-48/[ECMA-48], and
   https://invisible-island.net/xterm/ctlseqs/ctlseqs.html[XTerm Control Sequences] for those that are not in the standard, such as the second screen.
+* https://sw.kovidgoyal.net/kitty/graphics-protocol/[Terminal graphics protocol] of kitty, and https://vt100.net/docs/vt3xx-gp/chapter14.html[Sixel Graphics] in
+  the manual of the VT330 and the VT340, for the shape of a pixel.
 * https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/Console.html[`java.io.Console`] in Java 25, and
   https://bugs.openjdk.org/browse/JDK-8351435[JDK-8351435], for the console going back to the simple one.
 * https://no-color.org/[NO_COLOR].
